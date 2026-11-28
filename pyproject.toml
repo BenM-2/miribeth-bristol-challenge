@@ -1,0 +1,25 @@
+[project]
+name = "my-project"
+version = "0.1.0"
+description = ""
+requires-python = ">=3.10"
+dependencies = [
+    "pandas",
+    "geopandas",
+    "pyogrio",
+    "folium",
+    "matplotlib",
+    "scikit-learn",
+    "requests",
+    "openpyxl",
+    "flask",
+    "dotenv>=0.9.9",
+]
+
+[project.optional-dependencies]
+notebook = [
+    "jupyterlab",
+]
+
+[tool.uv]
+package = false
