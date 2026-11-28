@@ -10,9 +10,16 @@
   --bg: #f6f6f3; --panel: #ffffff; --text: #1a1a1a; --muted: #5f6368; --line: #d8dbde;
   --accent: #2f9e8a; --yellow: #ffe066; --red: #ef4651; --grey: #d1d3d4; --ink: #111;
 }
+/* Dark palette: used when the user picks dark, or follows the OS unless they picked light. */
+:root[data-theme="dark"] {
+  --bg: #16181a; --panel: #202326; --text: #e6e8ea; --muted: #9aa1a8; --line: #363a3f;
+  --accent: #6bc0b0; --ink: #f3f3f3; color-scheme: dark;
+}
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #16181a; --panel: #202326; --text: #e6e8ea; --muted: #9aa1a8; --line: #363a3f;
-          --accent: #6bc0b0; --ink: #f3f3f3; }
+  :root:not([data-theme="light"]) {
+    --bg: #16181a; --panel: #202326; --text: #e6e8ea; --muted: #9aa1a8; --line: #363a3f;
+    --accent: #6bc0b0; --ink: #f3f3f3; color-scheme: dark;
+  }
 }
 
 /* ---- Page layout -------------------------------------------------------- */
@@ -32,7 +39,8 @@ button, select, input { font: inherit; }
 
 .hero { margin: 16px auto; max-width: 1200px; border-radius: 24px; padding: 48px 24px 56px; text-align: center;
   color: #fff; background:
-    linear-gradient(135deg, rgba(17,17,17,.82), rgba(17,17,17,.55)),
+    linear-gradient(135deg, rgba(17,17,17,.72), rgba(17,17,17,.40)),
+    url("../img/hero.jpg") center / cover no-repeat,
     linear-gradient(90deg, var(--red) 0 25%, var(--yellow) 25% 50%, var(--accent) 50% 75%, var(--grey) 75%); }
 .hero h1 { font-size: 40px; margin: 0 0 8px; } .hero .accent { color: var(--yellow); }
 .hero p { margin: 0 auto 24px; max-width: 560px; opacity: .9; }
@@ -61,7 +69,8 @@ main { max-width: 1400px; margin: 0 auto; padding: 0 16px 24px; display: grid;
   grid-template-columns: 280px minmax(0, 1fr); gap: 16px; align-items: start; }
 aside { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
 .content { display: grid; gap: 16px; min-width: 0; }
-#map { height: 380px; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); }
+.map-section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+#map { height: 380px; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); }
 #results { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 0 16px 12px; overflow-x: auto; }
 footer { text-align: center; color: var(--muted); font-size: 12px; padding: 16px; }
 
@@ -174,3 +183,22 @@ th.sorted::after { content: " \25BE"; } th.sorted.asc::after { content: " \25B4"
 .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; color: #111; }
 .t-launch { background: var(--yellow); } .t-second { background: #6bc0b0; } .t-monitor { background: var(--grey); } .t-excluded { background: var(--red); color: #fff; }
 td.wrap { white-space: normal; min-width: 260px; }
+
+/* ---- Theme switch ------------------------------------------------------- */
+.theme-toggle { border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 999px;
+  width: 36px; height: 36px; cursor: pointer; font-size: 16px; line-height: 1; }
+.theme-toggle:hover { border-color: var(--accent); }
+
+/* ---- Deposit calculator ------------------------------------------------- */
+.calc { width: calc(100% - 32px); max-width: 1368px; margin: 0 auto 16px; padding: 16px 20px; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 12px; }
+.calc h2 { margin-top: 0; }
+.calc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; align-items: end; margin-top: 12px; }
+.calc-grid .field { margin-bottom: 0; }
+.calc-out { display: grid; grid-template-columns: 1fr; gap: 2px; }
+.calc-out span { color: var(--muted); font-size: 12px; }
+.calc-out b { font-size: 16px; margin-bottom: 6px; }
+.calc-out b.big { font-size: 26px; color: var(--accent); margin-bottom: 0; }
+
+/* ---- Price range bands (renter view) ------------------------------------ */
+#price-bands .choice { margin-bottom: 6px; }

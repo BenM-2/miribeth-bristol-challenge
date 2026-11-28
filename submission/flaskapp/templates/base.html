@@ -6,6 +6,10 @@
   <title>{% block title %}Miribeth - Bristol area finder{% endblock %}</title>
   <link rel="icon" href="{{ url_for('static', filename='img/icononly_transparent_nobuffer.png') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/heatmap.css') }}">
+  <script>
+    /* Apply the saved theme before first paint so there is no flash. */
+    try { var t = localStorage.getItem("theme"); if (t) document.documentElement.setAttribute("data-theme", t); } catch (e) {}
+  </script>
   {% block head %}{% endblock %}
 </head>
 <body data-has-map="{{ 'true' if maps_key else 'false' }}">

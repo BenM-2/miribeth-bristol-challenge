@@ -17,3 +17,11 @@ Use the **Renter / Miribeth** switch in the top bar.
 | Design | `templates/`, `static/css/heatmap.css`, `static/img/` | Rightmove/Zoopla-style hero search with Buy/Rent tabs, University Living-style stat strip, Miribeth logo and palette. |
 
 Notes: the CV screenshot in Hackathon.zip is unrelated and was not used. Without a Maps key the map is replaced by a notice; everything else works.
+
+## UI changes (latest)
+
+- Hero background: put your stock photo at `flaskapp/static/img/hero.jpg` (falls back to the palette stripe if missing).
+- Light / dark switch in the top bar (remembers the choice; follows the OS until you pick).
+- Map sits in a padded panel.
+- Renter view: sidebar offers a price-range picker (house price in Buy, monthly rent in Rent) instead of the metric list; "Transport" column replaced by "House investment (2%)" = 2% of house value. Miribeth view keeps the metrics and weights.
+- Deposit calculator section above the map: years = desired value / (2% of initial house price), live in JS.

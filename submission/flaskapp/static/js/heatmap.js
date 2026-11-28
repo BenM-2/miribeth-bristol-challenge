@@ -19,6 +19,7 @@ const state = {
   audience: "renter", mode: "buy",
   sort: { key: "score", desc: true },
   loc: null,                       // {lat, lng, label} chosen by the user
+  band: 0,                         // selected price range (renter view)
 };
 
 /* ---- Helpers ------------------------------------------------------------ */
@@ -53,6 +54,72 @@ function cell(tag, text, className) {
   return node;
 }
 
+/* ---- Price ranges (renter view) -------------------------------------------- */
+
+/** [label, min, max) per mode; buy filters on house price, rent on monthly rent. */
+const BANDS = {
+  buy: { field: "price", opts: [
+    ["Any price", 0, Infinity], ["Under £300k", 0, 300000], ["£300k - £400k", 300000, 400000],
+    ["£400k - £500k", 400000, 500000], ["£500k+", 500000, Infinity]] },
+  rent: { field: "rent", opts: [
+    ["Any rent", 0, Infinity], ["Under £1,800 / month", 0, 1800], ["£1,800 - £1,950", 1800, 1950],
+    ["£1,950 - £2,050", 1950, 2050], ["£2,050+ / month", 2050, Infinity]] },
+};
+
+function buildBands() {
+  const box = $("price-bands");
+  box.replaceChildren(...BANDS[state.mode].opts.map(([label], i) => {
+    const wrap = document.createElement("label"); wrap.className = "choice";
+    const input = document.createElement("input");
+    input.type = "radio"; input.name = "band"; input.value = String(i); input.checked = i === state.band;
+    input.addEventListener("change", () => { state.band = i; render(); });
+    wrap.append(input, " " + label);
+    return wrap;
+  }));
+}
+
+function inBand(row) {
+  if (state.audience !== "renter" || state.band === 0) return true;
+  const { field, opts } = BANDS[state.mode];
+  const v = row[field], [, lo, hi] = opts[state.band];
+  return v != null && v >= lo && v < hi;
+}
+
+/* ---- Light / dark theme -------------------------------------------------- */
+
+const DARK_MAP = [
+  { elementType: "geometry", stylers: [{ color: "#242f3e" }] },
+  { elementType: "labels.text.fill", stylers: [{ color: "#9aa1a8" }] },
+  { elementType: "labels.text.stroke", stylers: [{ color: "#242f3e" }] },
+  { featureType: "road", elementType: "geometry", stylers: [{ color: "#38414e" }] },
+  { featureType: "water", elementType: "geometry", stylers: [{ color: "#17263c" }] },
+];
+
+function currentTheme() {
+  return document.documentElement.getAttribute("data-theme") ||
+    (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+}
+
+function applyTheme(theme, persist) {
+  document.documentElement.setAttribute("data-theme", theme);
+  if (persist) { try { localStorage.setItem("theme", theme); } catch (e) { /* storage blocked */ } }
+  const btn = $("theme-toggle");
+  btn.textContent = theme === "dark" ? "\u2600\uFE0F" : "\uD83C\uDF19";
+  btn.setAttribute("aria-label", theme === "dark" ? "Switch to light mode" : "Switch to dark mode");
+  if (state.map) state.map.setOptions({ styles: theme === "dark" ? DARK_MAP : null });
+}
+
+/* ---- Deposit calculator -------------------------------------------------- */
+
+/** Years to reach the desired value = desired value / (2% of the initial house price). */
+function updateCalc() {
+  const price = Number($("calc-price").value), target = Number($("calc-target").value);
+  const annual = price * 0.02;
+  $("calc-annual").textContent = annual > 0 ? gbp(annual) + " / year" : "-";
+  const years = annual > 0 && target >= 0 ? target / annual : NaN;
+  $("calc-years").textContent = Number.isFinite(years) ? years.toFixed(1) + " years" : "-";
+}
+
 /* ---- Columns (per audience).  get = display text, val = sort value -------- */
 
 function columns() {
@@ -76,7 +143,7 @@ function columns() {
          : { id: "price", head: "House price", get: (a) => gbp(a.row.price), val: (a) => a.row.price },
     metric("schools", "Schools (1.5 km)"),
     { id: "nearest", head: "Nearest school", get: (a) => a.row.nearest_school_km.toFixed(2) + " km", val: (a) => a.row.nearest_school_km },
-    metric("commute", "Transport"),
+    { id: "investment", head: "House investment (2%)", get: (a) => gbp(a.row.price * 0.02), val: (a) => (a.row.price == null ? null : a.row.price * 0.02) },
   ];
   if (state.loc) cols.push({ id: "dist", head: "From you", get: (a) => a.dist.toFixed(1) + " km", val: (a) => a.dist });
   cols.push(score);
@@ -95,7 +162,7 @@ function render() {
   let list = Scoring.rankAreas(state.rows, c).map((a) => ({
     ...a, dist: state.loc ? haversine(state.loc.lat, state.loc.lng, a.row.lat, a.row.lng) : null,
   }));
-  list = list.filter((a) => (!district || a.row.postcode === district) && (!limited || a.dist <= maxKm));
+  list = list.filter((a) => (!district || a.row.postcode === district) && (!limited || a.dist <= maxKm) && inBand(a.row));
 
   const cols = columns();
   if (!cols.some((col) => col.id === state.sort.key)) state.sort = { key: "score", desc: true };
@@ -139,7 +206,10 @@ function renderMap(ranked, top) {
 }
 
 function renderTable(top, cols, view) {
-  const title = cell("h2", `Areas - ranked by ${viewLabel(view)}, sorted by ${cols.find((c) => c.id === state.sort.key).head}`, "results-title");
+  const sortedBy = cols.find((c) => c.id === state.sort.key).head;
+  const title = cell("h2", state.audience === "renter"
+    ? `Areas - ${BANDS[state.mode].opts[state.band][0].toLowerCase()}, sorted by ${sortedBy}`
+    : `Areas - ranked by ${viewLabel(view)}, sorted by ${sortedBy}`, "results-title");
   const head = document.createElement("tr");
   head.appendChild(cell("th", "#"));
   cols.forEach((col) => {
@@ -257,14 +327,19 @@ function wireControls() {
   document.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", () => {
     state.mode = b.dataset.mode;
     document.querySelectorAll("[data-mode]").forEach((x) => x.classList.toggle("on", x === b));
+    state.band = 0; buildBands();
     state.sort = { key: "score", desc: true }; render();
   }));
   document.querySelectorAll("[data-audience]").forEach((b) => b.addEventListener("click", () => {
     state.audience = b.dataset.audience;
     document.querySelectorAll("[data-audience]").forEach((x) => x.classList.toggle("on", x === b));
     $("deposit-box").hidden = state.audience !== "miribeth";
+    $("metric-box").hidden = state.audience !== "miribeth";
+    $("renter-price-box").hidden = state.audience !== "renter";
     state.sort = { key: "score", desc: true }; render();
   }));
+  $("calc-price").addEventListener("input", updateCalc);
+  $("calc-target").addEventListener("input", updateCalc);
   for (const [id, out] of [["dep-pct", "dep-pct-out"], ["dep-save", "dep-save-out"]]) {
     $(id).addEventListener("input", () => { $(out).textContent = $(id).value; render(); });
   }
@@ -282,6 +357,9 @@ function start(map) {
       setLoc({ lat: e.latLng.lat(), lng: e.latLng.lng() }, "Distances from the pin you dropped"));
   }
   wireControls();
+  buildBands();
+  updateCalc();
+  applyTheme(currentTheme(), false);
   fetch("/api/rows")
     .then((r) => (r.ok ? r.json() : Promise.reject(new Error("HTTP " + r.status))))
     .then((payload) => {
@@ -300,4 +378,7 @@ function start(map) {
 window.initMap = function initMap() {
   start(new google.maps.Map($("map"), { center: CONFIG.center, zoom: CONFIG.zoom, streetViewControl: false, mapTypeControl: false }));
 };
+/* The theme switch works even if the map script is slow or fails to load. */
+applyTheme(currentTheme(), false);
+$("theme-toggle").addEventListener("click", () => applyTheme(currentTheme() === "dark" ? "light" : "dark", true));
 if (!HAS_MAP) document.addEventListener("DOMContentLoaded", () => start(null));

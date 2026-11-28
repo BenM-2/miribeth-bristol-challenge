@@ -7,11 +7,12 @@
 <header class="nav">
   <img class="logo" src="{{ url_for('static', filename='img/icononly_transparent_nobuffer.png') }}" alt="">
   <img class="wordmark" src="{{ url_for('static', filename='img/textonly_nobuffer.png') }}" alt="Miribeth">
-  <nav><a href="#finder">Areas</a><a href="#results">Ranked list</a></nav>
+  <nav><a href="#deposit-calc">Deposit calculator</a><a href="#finder">Areas</a><a href="#results">Ranked list</a></nav>
   <div class="pill" role="group" aria-label="Who is this for?">
     <button type="button" data-audience="renter" class="on">Renter</button>
     <button type="button" data-audience="miribeth">Miribeth</button>
   </div>
+  <button type="button" id="theme-toggle" class="theme-toggle" aria-label="Switch to dark mode" title="Switch light / dark mode"></button>
 </header>
 
 <section class="hero">
@@ -34,6 +35,21 @@
 
 <section class="stats" id="stats" aria-label="Summary"></section>
 
+<section class="calc" id="deposit-calc" aria-labelledby="calc-title">
+  <h2 id="calc-title">Deposit calculator</h2>
+  <p class="sub">Growth of 2% a year on the initial house price. Years to reach your desired value = desired value &divide; (2% of initial house price).</p>
+  <div class="calc-grid">
+    <label class="field">Initial house price (&pound;)
+      <input id="calc-price" type="number" min="0" step="1000" value="300000" inputmode="numeric"></label>
+    <label class="field">Desired value (&pound;)
+      <input id="calc-target" type="number" min="0" step="1000" value="60000" inputmode="numeric"></label>
+    <div class="calc-out" aria-live="polite">
+      <span>2% of initial price per year</span><b id="calc-annual">-</b>
+      <span>Time to reach desired value</span><b id="calc-years" class="big">-</b>
+    </div>
+  </div>
+</section>
+
 <main id="finder">
 <aside>
   <h2>Sort</h2>
@@ -42,14 +58,21 @@
     <button type="button" id="sort-dir" class="ghost" aria-label="Reverse order">High to low</button>
   </div>
 
-  <h2>Rank by</h2>
-  {% if config.hasComposite %}{{ view_radio("combined", "Combined score (uses weights)", config.defaultView == "combined") }}{% endif %}
-  {% for m in metrics %}{{ view_radio(m.key, m.label, config.defaultView == m.key) }}{% endfor %}
+  <div id="renter-price-box">
+    <h2>Price range</h2>
+    <div id="price-bands"></div>
+  </div>
 
-  {% if config.hasComposite %}
-  <h2>Combined weights</h2>
-  {% for m in weighted_metrics %}{{ weight_slider(m, weight_max) }}{% endfor %}
-  {% endif %}
+  <div id="metric-box" hidden>
+    <h2>Rank by</h2>
+    {% if config.hasComposite %}{{ view_radio("combined", "Combined score (uses weights)", config.defaultView == "combined") }}{% endif %}
+    {% for m in metrics %}{{ view_radio(m.key, m.label, config.defaultView == m.key) }}{% endfor %}
+
+    {% if config.hasComposite %}
+    <h2>Combined weights</h2>
+    {% for m in weighted_metrics %}{{ weight_slider(m, weight_max) }}{% endfor %}
+    {% endif %}
+  </div>
 
   <h2>Narrow down</h2>
   <label class="field">Postcode district
@@ -76,9 +99,11 @@
 </aside>
 
 <div class="content">
+  <div class="map-section">
   {% if maps_key %}<div id="map"></div>
   {% else %}<div id="map" class="notice"><p><strong>No map shown.</strong> Set <code>GOOGLE_MAPS_API_KEY</code>
     (or add it to a <code>.env</code> file) and reload. Search, sorting and the ranked list still work.</p></div>{% endif %}
+  </div>
   <section id="results" aria-live="polite"></section>
 </div>
 </main>
