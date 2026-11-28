@@ -90,3 +90,9 @@ def _pounds(value: float) -> str:
 def _pounds_thousands(value: float) -> str:
     """``265000`` -> ``£265k``"""
     return f"£{value / 1000:,.0f}k"
+
+
+@register_format("yrs1")
+def _years(value: float) -> str:
+    """``4.2`` -> ``4.2 yrs``"""
+    return f"{value:.1f} yrs"

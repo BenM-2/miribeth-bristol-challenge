@@ -22,7 +22,8 @@ import pandas as pd
 
 from .errors import ConfigError
 from .formats import get_format
-from .scoring import score_column
+from .outreach import recommend, tier_for
+from .scoring import score_column, weighted_mean
 from .settings import Settings
 
 log = logging.getLogger(__name__)
@@ -30,16 +31,43 @@ log = logging.getLogger(__name__)
 #: Text shown in place of a missing value.
 MISSING_TEXT = "-"
 
+#: Segment the brief says to exclude from targeting.
+STUDENT_SEGMENT = "Student-Heavy (Filter/Caution)"
+OWNER_SEGMENT = "Owner/Social Majority"
+
+
+#: Assumptions behind "time to deposit" (the page lets the user change them live).
+DEPOSIT_PCT = 10.0
+MONTHLY_SAVING_GBP = 600.0
+
+
+def add_derived(df: pd.DataFrame) -> pd.DataFrame:
+    """Add the columns that are calculated rather than read from the CSV.
+
+    * ``time_to_deposit_years`` - years to save ``DEPOSIT_PCT`` % of the median price.
+    * ``price_stability`` - 0-100, higher = steadier.  Averages two ranks: small
+      absolute 3-year growth (little movement) and a narrow price spread
+      ((p75 - p25) / median).
+    """
+    out = df.copy()
+    out["time_to_deposit_years"] = (
+        out["median_price_gbp"] * DEPOSIT_PCT / 100 / (MONTHLY_SAVING_GBP * 12)
+    )
+    movement = out["mix_adj_3yr_growth_pct"].abs().rank(pct=True)
+    spread = ((out["price_p75_gbp"] - out["price_p25_gbp"]) / out["median_price_gbp"]).rank(pct=True)
+    out["price_stability"] = 100 * (1 - (movement + spread) / 2)
+    return out
+
 
 def load_frame(path: Path) -> pd.DataFrame:
-    """Read the dataset CSV.
+    """Read the dataset CSV and add the derived columns.
 
     :param path: Location of the CSV.
     :raises ConfigError: If the file does not exist.
     """
     if not Path(path).is_file():
         raise ConfigError(f"Dataset not found: {path}")
-    return pd.read_csv(path)
+    return add_derived(pd.read_csv(path))
 
 
 def _suggest(name: str, available: list[str]) -> str:
@@ -104,6 +132,11 @@ def validate_frame(df: pd.DataFrame, settings: Settings) -> None:
         raise ConfigError("Configuration does not match the data:\n  - " + "\n  - ".join(problems))
 
 
+def _num(value: Any) -> Any:
+    """``None`` for a missing number (JSON has no NaN), otherwise a rounded float."""
+    return None if pd.isna(value) else round(float(value), 3)
+
+
 def build_rows(df: pd.DataFrame, settings: Settings) -> list[dict[str, Any]]:
     """Convert the dataset into the JSON the browser consumes.
 
@@ -140,8 +173,19 @@ def build_rows(df: pd.DataFrame, settings: Settings) -> list[dict[str, Any]]:
     passes = {f.key: df.eval(f.expression) for f in settings.filters}
     formatters = {m.key: get_format(m.format) for m in settings.metrics}
 
+    weights = {m.key: m.weight for m in settings.metrics if m.in_composite}
+    default = pd.Series([weighted_mean({k: s.iloc[i] for k, s in scores.items()}, weights)
+                         for i in range(len(df))])
+    student = df["primary_segment_profile"].eq(STUDENT_SEGMENT)
+    # Tiers rank only the non-student areas; student-heavy areas are "Excluded".
+    percentile = (default[~student].rank(ascending=False, pct=True)
+                  - 1 / max((~student).sum(), 1)).reindex(df.index)
+
     rows: list[dict[str, Any]] = []
     for i, record in enumerate(df.to_dict(orient="records")):
+        tier = "Excluded" if student.iloc[i] else tier_for(float(percentile.iloc[i]))
+        if record["primary_segment_profile"] == OWNER_SEGMENT:
+            tier = "Monitor"  # few private renters: never a launch-first area
         rows.append(
             {
                 "id": i,
@@ -156,6 +200,18 @@ def build_rows(df: pd.DataFrame, settings: Settings) -> list[dict[str, Any]]:
                     for m in settings.metrics
                 },
                 "passes": {k: bool(p.iloc[i]) for k, p in passes.items()},
+                "postcode": str(record["bs_district"]),
+                "ward": str(record["ward_name"]),
+                "segment": str(record["primary_segment_profile"]),
+                "price": _num(record["median_price_gbp"]),
+                "rent": _num(record["est_monthly_rent_gbp"]),
+                "nearest_school_km": _num(record["nearest_school_km"]),
+                "raw": {m.key: _num(record[m.column]) for m in settings.metrics},
+                "tier": tier,
+                "outreach": recommend(
+                    str(record["primary_segment_profile"]), tier,
+                    bool(record["low_sales_sample_flag"]),
+                ),
             }
         )
     log.info("Built %d rows, %d metrics, %d filters", len(rows), len(scores), len(passes))

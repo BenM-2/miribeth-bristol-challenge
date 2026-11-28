@@ -1,18 +1,10 @@
-{#-
-  base.html - the page skeleton shared by every page.
-
-  Blocks a child template can fill:
-    title    <title> text
-    head     extra <head> content
-    content  everything inside <body>
-    scripts  <script> tags, placed at the very end of <body>
--#}
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}Bristol property heatmap{% endblock %}</title>
+  <title>{% block title %}Miribeth - Bristol area finder{% endblock %}</title>
+  <link rel="icon" href="{{ url_for('static', filename='img/icononly_transparent_nobuffer.png') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/heatmap.css') }}">
   {% block head %}{% endblock %}
 </head>

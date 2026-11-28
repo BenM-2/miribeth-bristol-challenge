@@ -17,7 +17,7 @@ from typing import Any, Optional
 
 from flask import Flask, jsonify, render_template
 
-from .dataset import build_rows, load_frame, validate_frame
+from .dataset import DEPOSIT_PCT, MONTHLY_SAVING_GBP, build_rows, load_frame, validate_frame
 from .metrics import WEIGHT_MAX
 from .settings import Settings
 
@@ -49,6 +49,7 @@ def client_config(settings: Settings) -> dict[str, Any]:
             {"key": f.key, "label": f.label, "enabled": f.enabled} for f in settings.filters
         ],
         "topN": settings.top_n,
+        "deposit": {"pct": DEPOSIT_PCT, "monthlySaving": MONTHLY_SAVING_GBP},
         "center": {"lat": settings.map_center[0], "lng": settings.map_center[1]},
         "zoom": settings.map_zoom,
     }
@@ -85,6 +86,7 @@ def create_app(settings: Optional[Settings] = None) -> Flask:
             filters=settings.filters,
             config=config,
             row_count=len(rows),
+            districts=sorted({r["postcode"] for r in rows}, key=lambda d: (len(d), d)),
             weight_max=WEIGHT_MAX,
         )
 

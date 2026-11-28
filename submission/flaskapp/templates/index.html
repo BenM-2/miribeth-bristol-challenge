@@ -1,69 +1,90 @@
-{#-
-  index.html - the heatmap page.
-
-  Context supplied by flaskapp.app.index():
-    maps_key   Google Maps key, or None
-    weight_max slider maximum (metrics.WEIGHT_MAX)
-    metrics    tuple of flaskapp.metrics.Metric
-    filters    tuple of flaskapp.metrics.RowFilter
-    config     dict handed to the browser as JSON (see client_config)
-    row_count  number of areas loaded
-
-  The sidebar is rendered here, on the server, from the metric list - so adding
-  a metric in metrics.py adds its radio button and slider with no HTML edits.
--#}
+{#- index.html - Miribeth area finder: hero search, renter + Miribeth views, map and ranked table. -#}
 {% extends "base.html" %}
 {% from "_macros.html" import view_radio, weight_slider, filter_checkbox %}
-
 {% set weighted_metrics = metrics | selectattr("in_composite") | list %}
 
 {% block content %}
-<aside>
-  <h1>Bristol property heatmap</h1>
-  <p class="sub">Choose what colours the map. Red = better.</p>
+<header class="nav">
+  <img class="logo" src="{{ url_for('static', filename='img/icononly_transparent_nobuffer.png') }}" alt="">
+  <img class="wordmark" src="{{ url_for('static', filename='img/textonly_nobuffer.png') }}" alt="Miribeth">
+  <nav><a href="#finder">Areas</a><a href="#results">Ranked list</a></nav>
+  <div class="pill" role="group" aria-label="Who is this for?">
+    <button type="button" data-audience="renter" class="on">Renter</button>
+    <button type="button" data-audience="miribeth">Miribeth</button>
+  </div>
+</header>
 
-  <h2>View</h2>
-  {% if config.hasComposite %}
-    {{ view_radio("combined", "Combined score (uses weights)", config.defaultView == "combined") }}
-  {% endif %}
-  {% for m in metrics %}
-    {{ view_radio(m.key, m.label, config.defaultView == m.key) }}
-  {% endfor %}
+<section class="hero">
+  <h1><span class="accent">believe</span> in owning it</h1>
+  <p>Compare Bristol neighbourhoods on price, schools, transport and how fast a deposit can add up.</p>
+  <div class="search-card">
+    <div class="tabs" role="tablist">
+      <button type="button" data-mode="buy" class="on">Buy</button>
+      <button type="button" data-mode="rent">Rent</button>
+    </div>
+    <label for="q">Search a postcode, district (BS3) or area</label>
+    <div class="search-row">
+      <input id="q" type="search" placeholder="BS6, Clifton, or a full postcode" autocomplete="off">
+      <button id="go" type="button">Search</button>
+      <button id="locate" type="button" class="ghost" title="Use my location">Use my location</button>
+    </div>
+    <div id="loc-status" aria-live="polite"></div>
+  </div>
+</section>
+
+<section class="stats" id="stats" aria-label="Summary"></section>
+
+<main id="finder">
+<aside>
+  <h2>Sort</h2>
+  <div class="sortrow">
+    <select id="sort-key" aria-label="Sort by"></select>
+    <button type="button" id="sort-dir" class="ghost" aria-label="Reverse order">High to low</button>
+  </div>
+
+  <h2>Rank by</h2>
+  {% if config.hasComposite %}{{ view_radio("combined", "Combined score (uses weights)", config.defaultView == "combined") }}{% endif %}
+  {% for m in metrics %}{{ view_radio(m.key, m.label, config.defaultView == m.key) }}{% endfor %}
 
   {% if config.hasComposite %}
   <h2>Combined weights</h2>
-  {% for m in weighted_metrics %}
-    {{ weight_slider(m, weight_max) }}
-  {% endfor %}
+  {% for m in weighted_metrics %}{{ weight_slider(m, weight_max) }}{% endfor %}
   {% endif %}
 
-  {% if filters %}
-  <h2>Filters</h2>
-  {% for f in filters %}
-    {{ filter_checkbox(f) }}
-  {% endfor %}
-  {% endif %}
+  <h2>Narrow down</h2>
+  <label class="field">Postcode district
+    <select id="district"><option value="">All of Bristol</option>
+    {% for d in districts %}<option>{{ d }}</option>{% endfor %}</select>
+  </label>
+  <label class="field">Within <output id="max-km-out">any distance</output> of my search
+    <input id="max-km" type="range" min="1" max="16" value="16" disabled>
+  </label>
+  {% for f in filters %}{{ filter_checkbox(f) }}{% endfor %}
+
+  <div id="deposit-box" hidden>
+    <h2>Deposit assumptions</h2>
+    <label class="field">Deposit <output id="dep-pct-out"></output>%
+      <input id="dep-pct" type="range" min="5" max="20" step="1"></label>
+    <label class="field">Saving per month: &pound;<output id="dep-save-out"></output>
+      <input id="dep-save" type="range" min="100" max="2000" step="50"></label>
+  </div>
 
   <h2>Scale</h2>
   <div class="legend"></div>
   <div class="legend-labels"><span>worse</span><span>better</span></div>
-
   <div id="status">Loading {{ row_count }} areas&hellip;</div>
 </aside>
 
-{% if maps_key %}
-  <div id="map"></div>
-{% else %}
-  <div id="map" class="notice">
-    <p><strong>No map shown.</strong> Set the <code>GOOGLE_MAPS_API_KEY</code>
-    environment variable (or add it to a <code>.env</code> file) and reload.
-    The ranked list still works.</p>
-  </div>
-{% endif %}
+<div class="content">
+  {% if maps_key %}<div id="map"></div>
+  {% else %}<div id="map" class="notice"><p><strong>No map shown.</strong> Set <code>GOOGLE_MAPS_API_KEY</code>
+    (or add it to a <code>.env</code> file) and reload. Search, sorting and the ranked list still work.</p></div>{% endif %}
+  <section id="results" aria-live="polite"></section>
+</div>
+</main>
 
-<section id="results" aria-live="polite"></section>
+<footer>Give every UK renter the opportunity to own their home. Data: HM Land Registry, ONS, DfE, EPC (open licences). Figures are estimates, not advice.</footer>
 
-{# Server-to-browser configuration.  Read by heatmap.js; never executed. #}
 <script id="app-config" type="application/json">{{ config | tojson }}</script>
 {% endblock %}
 
@@ -72,8 +93,6 @@
 <script src="{{ url_for('static', filename='js/heat_overlay.js') }}"></script>
 <script src="{{ url_for('static', filename='js/heatmap.js') }}"></script>
 {% if maps_key %}
-{# Google calls window.initMap (defined in heatmap.js) once its library is ready. #}
-<script async
-        src="https://maps.googleapis.com/maps/api/js?key={{ maps_key | urlencode }}&callback=initMap&loading=async"></script>
+<script async src="https://maps.googleapis.com/maps/api/js?key={{ maps_key | urlencode }}&callback=initMap&loading=async"></script>
 {% endif %}
 {% endblock %}
