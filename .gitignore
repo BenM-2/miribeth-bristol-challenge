@@ -19,3 +19,4 @@ requirements.txt
 ranked_houses.csv
 .env
 miribeth-bristol-challenge 2/*
+submission/flaskapp/docs/*
