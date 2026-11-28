@@ -1,0 +1,32 @@
+{#-
+  _macros.html - small reusable pieces of the sidebar.
+
+  The JavaScript finds these controls through the data-* attributes below, so
+  keep those attribute names in step with static/js/heatmap.js.
+-#}
+
+{# One radio button choosing which metric colours the map. #}
+{% macro view_radio(key, label, checked) %}
+<label class="choice">
+  <input type="radio" name="view" value="{{ key }}"{{ ' checked' if checked }}>
+  {{ label }}
+</label>
+{% endmacro %}
+
+{# One weight slider.  `weight` is the starting position. #}
+{% macro weight_slider(metric, weight_max) %}
+<div class="weight">
+  <span>{{ metric.short }}</span>
+  <input type="range" min="0" max="{{ weight_max }}" step="1" value="{{ metric.weight }}"
+         data-weight-for="{{ metric.key }}" aria-label="Weight for {{ metric.label }}">
+  <output data-weight-value="{{ metric.key }}">{{ metric.weight }}</output>
+</div>
+{% endmacro %}
+
+{# One on/off filter. #}
+{% macro filter_checkbox(f) %}
+<label class="choice">
+  <input type="checkbox" data-filter="{{ f.key }}"{{ ' checked' if f.enabled }}>
+  {{ f.label }}
+</label>
+{% endmacro %}

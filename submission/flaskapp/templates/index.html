@@ -1,181 +1,79 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bristol property heatmap</title>
-<style>
-:root{--bg:#f6f6f3;--panel:#fff;--text:#1f2328;--muted:#656d76;--line:#d8dbde;--accent:#0b6e4f}
-@media (prefers-color-scheme:dark){:root{--bg:#16181a;--panel:#202326;--text:#e6e8ea;--muted:#9aa1a8;--line:#363a3f;--accent:#3ecf9a}}
-*{box-sizing:border-box}
-html,body{height:100%;margin:0}
-body{font:14px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--text);display:grid;grid-template-columns:280px 1fr;grid-template-rows:minmax(0,1fr) 260px;grid-template-areas:"side map" "list list"}
-aside{grid-area:side;background:var(--panel);border-right:1px solid var(--line);padding:16px;overflow:auto}
-#map{grid-area:map;min-height:300px}
-#list{grid-area:list;background:var(--panel);border-top:1px solid var(--line);overflow:auto;padding:0 16px 12px}
-h1{font-size:16px;margin:0 0 4px}
-h2{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:18px 0 8px}
-p.sub{margin:0;color:var(--muted);font-size:12px}
-.metric{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px;cursor:pointer}
-.metric:has(input:checked){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
-.metric input{accent-color:var(--accent)}
-.w{display:grid;grid-template-columns:70px 1fr 20px;align-items:center;gap:8px;margin-bottom:6px;font-size:13px}
-.w input{width:100%;accent-color:var(--accent)}
-.legend{height:10px;border-radius:5px;background:linear-gradient(90deg,#2b6cb0,#38b2ac,#ecc94b,#e53e3e);margin-top:4px}
-.legend+div{display:flex;justify-content:space-between;color:var(--muted);font-size:11px}
-table{width:100%;border-collapse:collapse;min-width:560px}
-th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
-th{position:sticky;top:0;background:var(--panel);color:var(--muted);font-weight:500;font-size:12px}
-tr.row{cursor:pointer}tr.row:hover{background:color-mix(in srgb,var(--accent) 8%,transparent)}
-.bar{display:inline-block;height:6px;border-radius:3px;background:var(--accent);vertical-align:middle;margin-right:6px}
-#status{font-size:12px;color:var(--muted);margin-top:10px}
-@media (max-width:760px){body{grid-template-columns:1fr;grid-template-rows:auto 55vh 300px;grid-template-areas:"side" "map" "list"}aside{border-right:0;border-bottom:1px solid var(--line)}}
-</style>
-</head>
-<body>
+{#-
+  index.html - the heatmap page.
+
+  Context supplied by flaskapp.app.index():
+    maps_key   Google Maps key, or None
+    weight_max slider maximum (metrics.WEIGHT_MAX)
+    metrics    tuple of flaskapp.metrics.Metric
+    filters    tuple of flaskapp.metrics.RowFilter
+    config     dict handed to the browser as JSON (see client_config)
+    row_count  number of areas loaded
+
+  The sidebar is rendered here, on the server, from the metric list - so adding
+  a metric in metrics.py adds its radio button and slider with no HTML edits.
+-#}
+{% extends "base.html" %}
+{% from "_macros.html" import view_radio, weight_slider, filter_checkbox %}
+
+{% set weighted_metrics = metrics | selectattr("in_composite") | list %}
+
+{% block content %}
 <aside>
   <h1>Bristol property heatmap</h1>
-  <p class="sub">Pick a metric to colour the map. Red = better.</p>
-  <h2>Metric</h2>
-  <div id="metrics"></div>
-  <div id="weights"><h2>Combined weights</h2></div>
+  <p class="sub">Choose what colours the map. Red = better.</p>
+
+  <h2>View</h2>
+  {% if config.hasComposite %}
+    {{ view_radio("combined", "Combined score (uses weights)", config.defaultView == "combined") }}
+  {% endif %}
+  {% for m in metrics %}
+    {{ view_radio(m.key, m.label, config.defaultView == m.key) }}
+  {% endfor %}
+
+  {% if config.hasComposite %}
+  <h2>Combined weights</h2>
+  {% for m in weighted_metrics %}
+    {{ weight_slider(m, weight_max) }}
+  {% endfor %}
+  {% endif %}
+
+  {% if filters %}
+  <h2>Filters</h2>
+  {% for f in filters %}
+    {{ filter_checkbox(f) }}
+  {% endfor %}
+  {% endif %}
+
   <h2>Scale</h2>
-  <div class="legend"></div><div><span>worse</span><span>better</span></div>
-  <div id="status">Loading…</div>
+  <div class="legend"></div>
+  <div class="legend-labels"><span>worse</span><span>better</span></div>
+
+  <div id="status">Loading {{ row_count }} areas&hellip;</div>
 </aside>
-<div id="map"></div>
-<section id="list"></section>
 
-<script>
-// Data comes from Flask: GET /api/properties -> [{postcode, lat, lng, price, school_km, closeness, business_km?}]
-const ALL = [
-  {key:'price',     label:'House price (cheaper = better)', short:'Price',           field:'price',      invert:true,  w:true, fmt:v=>'£'+Math.round(v/1000)+'k'},
-  {key:'school',    label:'Closeness to school',            short:'Nearest school',  field:'school_km',  invert:true,  w:true, fmt:v=>(+v).toFixed(2)+' km'},
-  {key:'business',  label:'Closeness to business',          short:'Nearest business',field:'business_km',invert:true,  w:true, fmt:v=>(+v).toFixed(2)+' km'},
-  {key:'closeness', label:'Overall closeness score',        short:'Closeness score', field:'closeness',  invert:false,           fmt:v=>(+v).toFixed(2)},
-  {key:'combined',  label:'Combined score (use weights)'}
-];
-const weights = {};
-const RAMP = [[43,108,176],[56,178,172],[236,201,75],[229,62,62]];
-let METRICS = [], data = [], view = 'combined', map, overlay, markers = [];
+{% if maps_key %}
+  <div id="map"></div>
+{% else %}
+  <div id="map" class="notice">
+    <p><strong>No map shown.</strong> Set the <code>GOOGLE_MAPS_API_KEY</code>
+    environment variable (or add it to a <code>.env</code> file) and reload.
+    The ranked list still works.</p>
+  </div>
+{% endif %}
 
-// ---------- UI (built once the data arrives, so only metrics Flask provides are offered) ----------
-function buildUI(){
-  METRICS = ALL.filter(m=>!m.field || m.field in data[0]);
-  const wk = METRICS.filter(m=>m.w);
-  if(wk.length<2) METRICS = METRICS.filter(m=>m.key!=='combined');
-  if(!METRICS.some(m=>m.key===view)) view = METRICS[0].key;
-  const mEl = document.getElementById('metrics');
-  METRICS.forEach(m=>{
-    const l=document.createElement('label'); l.className='metric';
-    l.innerHTML=`<input type="radio" name="m" value="${m.key}" ${m.key===view?'checked':''}> ${m.label}`;
-    l.querySelector('input').onchange=()=>{view=m.key;render()};
-    mEl.appendChild(l);
-  });
-  const wEl = document.getElementById('weights');
-  if(wk.length<2){wEl.remove();return}
-  wk.forEach(m=>{
-    weights[m.key]=5;
-    const d=document.createElement('div'); d.className='w';
-    d.innerHTML=`<span>${m.short}</span><input type="range" min="0" max="10" value="5"><span>5</span>`;
-    const r=d.querySelector('input'), n=d.lastElementChild;
-    r.oninput=()=>{weights[m.key]=+r.value;n.textContent=r.value;if(view==='combined')render()};
-    wEl.appendChild(d);
-  });
-}
+<section id="results" aria-live="polite"></section>
 
-// ---------- scoring (every metric becomes 0..1, 1 = best; all are "lower is better") ----------
-function prepare(){
-  METRICS.filter(m=>m.field).forEach(m=>{
-    const s=data.map(d=>+d[m.field]).sort((a,b)=>a-b);
-    const lo=s[Math.floor(.05*s.length)], hi=s[Math.min(s.length-1,Math.floor(.95*s.length))];
-    data.forEach(d=>{
-      const t=Math.max(0,Math.min(1,(+d[m.field]-lo)/((hi-lo)||1)));
-      d['s_'+m.key]=m.invert?1-t:t;
-    });
-  });
-}
-function score(d){
-  if(view!=='combined') return d['s_'+view];
-  const ks=Object.keys(weights), tot=ks.reduce((a,k)=>a+weights[k],0)||1;
-  return ks.reduce((a,k)=>a+weights[k]*d['s_'+k],0)/tot;
-}
+{# Server-to-browser configuration.  Read by heatmap.js; never executed. #}
+<script id="app-config" type="application/json">{{ config | tojson }}</script>
+{% endblock %}
 
-// ---------- heat overlay (Google's HeatmapLayer was removed in May 2026) ----------
-// Draws a smoothed average of the metric score, faded out where there is no data.
-function makeOverlay(){
-  class Heat extends google.maps.OverlayView{
-    constructor(){super();this.pts=[];this.c=document.createElement('canvas');
-      Object.assign(this.c.style,{position:'absolute',pointerEvents:'none'})}
-    onAdd(){this.getPanes().overlayLayer.appendChild(this.c)}
-    onRemove(){this.c.remove()}
-    setPoints(p){this.pts=p.map(x=>({ll:new google.maps.LatLng(x.lat,x.lng),s:x.s}));this.draw()}
-    draw(){
-      const proj=this.getProjection(), b=this.getMap()&&this.getMap().getBounds();
-      if(!proj||!b) return;
-      const sw=proj.fromLatLngToDivPixel(b.getSouthWest()), ne=proj.fromLatLngToDivPixel(b.getNorthEast());
-      const px=.3*(ne.x-sw.x), py=.3*(sw.y-ne.y);
-      const x0=sw.x-px, y0=ne.y-py, w=Math.round(ne.x-sw.x+2*px), h=Math.round(sw.y-ne.y+2*py);
-      const c=this.c; c.style.left=x0+'px'; c.style.top=y0+'px'; c.width=w; c.height=h;
-      const CELL=8, gw=Math.ceil(w/CELL)+1, gh=Math.ceil(h/CELL)+1;
-      const R=Math.max(12,Math.min(60,12+(this.getMap().getZoom()-11)*4)), rc=Math.ceil(R/CELL), sg=rc/2;
-      const num=new Float32Array(gw*gh), den=new Float32Array(gw*gh);
-      for(const p of this.pts){
-        const q=proj.fromLatLngToDivPixel(p.ll), fx=(q.x-x0)/CELL, fy=(q.y-y0)/CELL;
-        const cx=Math.round(fx), cy=Math.round(fy);
-        for(let dy=-rc;dy<=rc;dy++){const gy=cy+dy; if(gy<0||gy>=gh) continue;
-          for(let dx=-rc;dx<=rc;dx++){const gx=cx+dx; if(gx<0||gx>=gw) continue;
-            const d2=(gx-fx)**2+(gy-fy)**2; if(d2>rc*rc) continue;
-            const wt=Math.exp(-d2/(2*sg*sg)), i=gy*gw+gx; num[i]+=wt*p.s; den[i]+=wt}}
-      }
-      const small=document.createElement('canvas'); small.width=gw; small.height=gh;
-      const sctx=small.getContext('2d'), img=sctx.createImageData(gw,gh);
-      for(let i=0;i<gw*gh;i++){
-        if(den[i]<.02) continue;
-        const v=Math.max(0,Math.min(.999,num[i]/den[i]))*3, k=Math.floor(v), f=v-k, a=RAMP[k], z=RAMP[k+1];
-        img.data.set([a[0]+(z[0]-a[0])*f,a[1]+(z[1]-a[1])*f,a[2]+(z[2]-a[2])*f,Math.min(1,den[i])*190],i*4);
-      }
-      sctx.putImageData(img,0,0);
-      const ctx=c.getContext('2d'); ctx.imageSmoothingEnabled=true; ctx.drawImage(small,0,0,gw*CELL,gh*CELL);
-    }
-  }
-  return new Heat();
-}
-
-// ---------- render ----------
-function render(){
-  if(!data.length) return;
-  const scored=data.map(d=>({d,s:score(d)}));
-  overlay.setPoints(scored.map(x=>({lat:x.d.lat,lng:x.d.lng,s:x.s})));
-  const best=scored.sort((a,b)=>b.s-a.s).slice(0,10);
-  markers.forEach(m=>m.setMap(null));
-  markers=best.map((x,i)=>new google.maps.Marker({map,position:{lat:x.d.lat,lng:x.d.lng},label:String(i+1),title:x.d.postcode||''}));
-  const cols=METRICS.filter(m=>m.field), name=METRICS.find(m=>m.key===view).label;
-  document.getElementById('list').innerHTML=
-    `<h2 style="position:sticky;top:0;background:var(--panel);margin:0;padding:12px 0 6px">Recommended properties — ranked by: ${name}</h2>
-    <table><thead><tr><th>#</th><th>Postcode</th>${cols.map(m=>`<th>${m.short}</th>`).join('')}<th>Score</th></tr></thead><tbody>`+
-    best.map((x,i)=>`<tr class="row" data-i="${i}"><td>${i+1}</td><td>${x.d.postcode||'—'}</td>${cols.map(m=>`<td>${m.fmt(x.d[m.field])}</td>`).join('')}<td><span class="bar" style="width:${Math.round(x.s*60)}px"></span>${Math.round(x.s*100)}</td></tr>`).join('')+
-    '</tbody></table>';
-  document.querySelectorAll('tr.row').forEach(tr=>tr.onclick=()=>{
-    const x=best[+tr.dataset.i]; map.panTo({lat:x.d.lat,lng:x.d.lng}); map.setZoom(16);
-  });
-}
-
-function initMap(){
-  map=new google.maps.Map(document.getElementById('map'),{center:{lat:51.4545,lng:-2.5879},zoom:12,streetViewControl:false,mapTypeControl:false});
-  overlay=makeOverlay(); overlay.setMap(map);
-  google.maps.event.addListener(map,'idle',()=>overlay.draw());
-  fetch('/api/properties').then(r=>r.ok?r.json():Promise.reject(new Error('HTTP '+r.status)))
-    .then(rows=>{
-      data=rows; if(!data.length) throw new Error('no rows'); buildUI(); prepare(); render();
-      document.getElementById('status').textContent=data.length+' properties loaded';
-      const bounds=new google.maps.LatLngBounds(); data.forEach(d=>bounds.extend({lat:d.lat,lng:d.lng}));
-      map.fitBounds(bounds);
-    })
-    .catch(e=>{document.getElementById('status').textContent='Could not load /api/properties ('+e.message+'). Check the Flask console.'});
-}
-window.initMap=initMap;
-</script>
-<script async src="https://maps.googleapis.com/maps/api/js?key={{ maps_key }}&callback=initMap&loading=async"></script>
-</body>
-</html>
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/scoring.js') }}"></script>
+<script src="{{ url_for('static', filename='js/heat_overlay.js') }}"></script>
+<script src="{{ url_for('static', filename='js/heatmap.js') }}"></script>
+{% if maps_key %}
+{# Google calls window.initMap (defined in heatmap.js) once its library is ready. #}
+<script async
+        src="https://maps.googleapis.com/maps/api/js?key={{ maps_key | urlencode }}&callback=initMap&loading=async"></script>
+{% endif %}
+{% endblock %}

@@ -1,76 +1,96 @@
-import os
-from functools import cache
-from pathlib import Path
-from typing import Any
+"""The Flask application: two routes and no maths.
 
-import pandas as pd
-from dotenv import load_dotenv
+* ``GET /``          - the page (Jinja2 template ``index.html``).
+* ``GET /api/rows``  - every area with its scores, display strings and filter flags.
+
+All real work lives elsewhere: the model in :mod:`flaskapp.metrics`, the
+algorithms in :mod:`flaskapp.scoring`, data handling in :mod:`flaskapp.dataset`.
+Because the app is built by :func:`create_app` from a :class:`Settings` object,
+tests can create as many independent apps as they like.
+
+Run it with ``python -m flaskapp`` or ``flask --app flaskapp run --debug``.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Optional
+
 from flask import Flask, jsonify, render_template
 
-load_dotenv()
-app = Flask(__name__)
-
-# app.py is in submission/flaskapp/, the CSV is two levels up (project root)
-CSV_PATH = Path(__file__).resolve().parents[2] / "ranked_houses.csv"
-
-# CSV column -> API field. Edit the left-hand names if your CSV changes.
-REQUIRED_COLUMNS: dict[str, str] = {
-    "postcode": "postcode",
-    "lat": "lat",
-    "lon": "lng",
-    "price": "price",
-    "nearest_school_km": "school_km",
-    "closeness_score": "closeness",
-}
-# Shown on the page automatically once the ranking script writes this column.
-OPTIONAL_COLUMNS: dict[str, str] = {"nearest_business_km": "business_km"}
+from .dataset import build_rows, load_frame, validate_frame
+from .metrics import WEIGHT_MAX
+from .settings import Settings
 
 
-def load_points(path: Path = CSV_PATH) -> list[dict[str, float]]:
-    df = pd.read_csv(path, usecols=["lat", "lon", "closeness_score"]).dropna()
-    return (
-        df.rename(columns={"lon": "lng", "closeness_score": "value"})
-        .to_dict(orient="records")
-    )
+def client_config(settings: Settings) -> dict[str, Any]:
+    """The settings the browser needs, as a JSON-serialisable dict.
+
+    This is the *only* description of the model the JavaScript receives, which
+    is why the front end contains no metric names at all.
+
+    :param settings: The configuration.
+    """
+    composite = [m for m in settings.metrics if m.in_composite]
+    has_composite = len(composite) >= 2
+    return {
+        "hasComposite": has_composite,
+        "defaultView": "combined" if has_composite else settings.metrics[0].key,
+        "metrics": [
+            {
+                "key": m.key,
+                "label": m.label,
+                "short": m.short,
+                "weight": m.weight,
+                "inComposite": m.in_composite,
+            }
+            for m in settings.metrics
+        ],
+        "filters": [
+            {"key": f.key, "label": f.label, "enabled": f.enabled} for f in settings.filters
+        ],
+        "topN": settings.top_n,
+        "center": {"lat": settings.map_center[0], "lng": settings.map_center[1]},
+        "zoom": settings.map_zoom,
+    }
 
 
-@cache
-def load_properties(path: Path = CSV_PATH) -> list[dict[str, Any]]:
-    """Per-property metrics for the heatmap page (separate from /api/points)."""
-    header = list(pd.read_csv(path, nrows=0).columns)
-    missing = [c for c in REQUIRED_COLUMNS if c not in header]
-    if missing:
-        raise ValueError(f"{path.name} is missing {missing} (found: {header})")
-    mapping = {**REQUIRED_COLUMNS, **{c: n for c, n in OPTIONAL_COLUMNS.items() if c in header}}
-    df = pd.read_csv(path, usecols=list(mapping)).dropna().rename(columns=mapping)
-    df[["lat", "lng"]] = df[["lat", "lng"]].round(5)
-    for col in ("school_km", "business_km"):
-        if col in df:
-            df[col] = df[col].round(3)
-    df["closeness"] = df["closeness"].round(4)
-    return df.to_dict(orient="records")
+def create_app(settings: Optional[Settings] = None) -> Flask:
+    """Application factory.
 
+    The dataset is loaded, validated and scored **once, here**, so a
+    configuration mistake stops the app from starting rather than failing on the
+    first visitor's request.
 
-POINTS = load_points()
+    :param settings: Configuration; defaults to :meth:`Settings.from_env`.
+    :returns: A ready-to-serve Flask app.
+    :raises ConfigError: If the model definition does not match the data.
+    """
+    settings = settings or Settings.from_env()
+    frame = load_frame(settings.csv_path)
+    validate_frame(frame, settings)
+    rows = build_rows(frame, settings)
+    config = client_config(settings)
 
+    app = Flask(__name__)
+    app.jinja_env.trim_blocks = True    # no blank lines where {% %} tags were
+    app.jinja_env.lstrip_blocks = True
 
-@app.route("/")
-def index():
-    key = os.environ.get("GOOGLE_MAPS_API_KEY")
-    if not key:
-        raise RuntimeError("GOOGLE_MAPS_API_KEY is not set")
-    return render_template("index.html", maps_key=key)
+    @app.route("/")
+    def index() -> str:
+        """Render the page.  Without a Maps key a notice replaces the map."""
+        return render_template(
+            "index.html",
+            maps_key=settings.maps_key,
+            metrics=settings.metrics,
+            filters=settings.filters,
+            config=config,
+            row_count=len(rows),
+            weight_max=WEIGHT_MAX,
+        )
 
+    @app.route("/api/rows")
+    def api_rows():
+        """Return ``{"rows": [...]}``; see :func:`flaskapp.dataset.build_rows`."""
+        return jsonify({"rows": rows})
 
-@app.route("/api/points")
-def points():
-    return jsonify(POINTS)
-
-
-@app.route("/api/properties")
-def properties():
-    return jsonify(load_properties())
-
-
-if __name__ == "__main__":
-    app.run(debug=True)
+    return app

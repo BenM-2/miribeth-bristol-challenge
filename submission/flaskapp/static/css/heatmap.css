@@ -1,0 +1,171 @@
+/*
+ * heatmap.css - all styling for the heatmap page.
+ *
+ * Colours are CSS variables defined once under :root; the dark theme only
+ * redefines those variables, so no rule below needs a dark-mode twin.
+ */
+
+/* ---- Theme ------------------------------------------------------------ */
+:root {
+  --bg: #f6f6f3;
+  --panel: #ffffff;
+  --text: #1f2328;
+  --muted: #656d76;
+  --line: #d8dbde;
+  --accent: #0b6e4f;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #16181a;
+    --panel: #202326;
+    --text: #e6e8ea;
+    --muted: #9aa1a8;
+    --line: #363a3f;
+    --accent: #3ecf9a;
+  }
+}
+
+/* ---- Page layout: sidebar | map  over  results ------------------------- */
+* { box-sizing: border-box; }
+
+html, body { height: 100%; margin: 0; }
+
+body {
+  font: 14px/1.45 system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  display: grid;
+  grid-template-columns: 280px 1fr;
+  grid-template-rows: minmax(0, 1fr) 260px;
+  grid-template-areas:
+    "side map"
+    "list list";
+}
+
+aside {
+  grid-area: side;
+  background: var(--panel);
+  border-right: 1px solid var(--line);
+  padding: 16px;
+  overflow: auto;
+}
+
+#map { grid-area: map; min-height: 300px; }
+
+#results {
+  grid-area: list;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+  overflow: auto;
+  padding: 0 16px 12px;
+}
+
+/* Narrow screens: stack everything vertically. */
+@media (max-width: 760px) {
+  body {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 55vh 300px;
+    grid-template-areas: "side" "map" "list";
+  }
+  aside { border-right: 0; border-bottom: 1px solid var(--line); }
+}
+
+/* ---- Sidebar ----------------------------------------------------------- */
+h1 { font-size: 16px; margin: 0 0 4px; }
+
+h2 {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  margin: 18px 0 8px;
+}
+
+.sub { margin: 0; color: var(--muted); font-size: 12px; }
+
+/* A radio button or checkbox drawn as a bordered card. */
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin-bottom: 6px;
+  cursor: pointer;
+}
+.choice:has(input:checked) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.choice input { accent-color: var(--accent); }
+
+/* Weight slider row: label | slider | value. */
+.weight {
+  display: grid;
+  grid-template-columns: 70px 1fr 20px;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 13px;
+}
+.weight input { width: 100%; accent-color: var(--accent); }
+
+/* Colour legend; the gradient must match RAMP in heat_overlay.js. */
+.legend {
+  height: 10px;
+  border-radius: 5px;
+  background: linear-gradient(90deg, #2b6cb0, #38b2ac, #ecc94b, #e53e3e);
+  margin-top: 4px;
+}
+.legend-labels {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+#status { font-size: 12px; color: var(--muted); margin-top: 10px; }
+
+/* Shown instead of the map when no API key is configured. */
+.notice { padding: 24px; color: var(--muted); }
+
+/* ---- Results table ----------------------------------------------------- */
+.results-title {
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  margin: 0;
+  padding: 12px 0 6px;
+}
+
+table { width: 100%; border-collapse: collapse; min-width: 560px; }
+
+th, td {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+th {
+  position: sticky;
+  top: 36px;  /* sits just under .results-title */
+  background: var(--panel);
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 12px;
+}
+
+tr.row { cursor: pointer; }
+tr.row:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+
+.bar {
+  display: inline-block;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--accent);
+  vertical-align: middle;
+  margin-right: 6px;
+}
