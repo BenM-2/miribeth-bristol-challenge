@@ -3,7 +3,7 @@
  *
  * Server JSON (<script id="app-config">) says which metrics/filters exist; the
  * controls are rendered by Jinja.  The DOM is the single source of control state.
- * New here: two audiences (renter / Miribeth), Buy/Rent mode, sorting, postcode
+ * New here: two audiences (renter / Miribeth), rent-only pricing, sorting, postcode
  * district filter, and proximity to a user-chosen place.  Proximity is computed
  * in the browser over the ~270 area rows (haversine), so it is instant - it never
  * queries the full house-level Land Registry data, which would be slow.
@@ -16,7 +16,7 @@ const $ = (id) => document.getElementById(id);
 
 const state = {
   rows: [], map: null, overlay: null, markers: [], pin: null,
-  audience: "renter", mode: "buy",
+  audience: "renter",
   sort: { key: "score", desc: true },
   loc: null,                       // {lat, lng, label} chosen by the user
   band: 0,                         // selected price range (renter view)
@@ -56,19 +56,15 @@ function cell(tag, text, className) {
 
 /* ---- Price ranges (renter view) -------------------------------------------- */
 
-/** [label, min, max) per mode; buy filters on house price, rent on monthly rent. */
-const BANDS = {
-  buy: { field: "price", opts: [
-    ["Any price", 0, Infinity], ["Under £300k", 0, 300000], ["£300k - £400k", 300000, 400000],
-    ["£400k - £500k", 400000, 500000], ["£500k+", 500000, Infinity]] },
-  rent: { field: "rent", opts: [
-    ["Any rent", 0, Infinity], ["Under £1,800 / month", 0, 1800], ["£1,800 - £1,950", 1800, 1950],
-    ["£1,950 - £2,050", 1950, 2050], ["£2,050+ / month", 2050, Infinity]] },
-};
+/** Rent bands: [label, min, max) on estimated monthly rent. */
+const BANDS = [
+  ["Any rent", 0, Infinity], ["Under £1,800 / month", 0, 1800], ["£1,800 - £1,950", 1800, 1950],
+  ["£1,950 - £2,050", 1950, 2050], ["£2,050+ / month", 2050, Infinity],
+];
 
 function buildBands() {
   const box = $("price-bands");
-  box.replaceChildren(...BANDS[state.mode].opts.map(([label], i) => {
+  box.replaceChildren(...BANDS.map(([label], i) => {
     const wrap = document.createElement("label"); wrap.className = "choice";
     const input = document.createElement("input");
     input.type = "radio"; input.name = "band"; input.value = String(i); input.checked = i === state.band;
@@ -80,8 +76,7 @@ function buildBands() {
 
 function inBand(row) {
   if (state.audience !== "renter" || state.band === 0) return true;
-  const { field, opts } = BANDS[state.mode];
-  const v = row[field], [, lo, hi] = opts[state.band];
+  const v = row.rent, [, lo, hi] = BANDS[state.band];
   return v != null && v >= lo && v < hi;
 }
 
@@ -135,12 +130,10 @@ function columns() {
       score,
     ];
   }
-  const rent = state.mode === "rent";
   const cols = [
     area,
     { id: "postcode", head: "Postcode", get: (a) => a.row.postcode, val: (a) => a.row.postcode },
-    rent ? { id: "rent", head: "Rent / month", get: (a) => gbp(a.row.rent), val: (a) => a.row.rent }
-         : { id: "price", head: "House price", get: (a) => gbp(a.row.price), val: (a) => a.row.price },
+    { id: "rent", head: "Rent / month", get: (a) => gbp(a.row.rent), val: (a) => a.row.rent },
     metric("schools", "Schools (1.5 km)"),
     { id: "nearest", head: "Nearest school", get: (a) => a.row.nearest_school_km.toFixed(2) + " km", val: (a) => a.row.nearest_school_km },
     { id: "investment", head: "House investment (2%)", get: (a) => gbp(a.row.price * 0.02), val: (a) => (a.row.price == null ? null : a.row.price * 0.02) },
@@ -208,7 +201,7 @@ function renderMap(ranked, top) {
 function renderTable(top, cols, view) {
   const sortedBy = cols.find((c) => c.id === state.sort.key).head;
   const title = cell("h2", state.audience === "renter"
-    ? `Areas - ${BANDS[state.mode].opts[state.band][0].toLowerCase()}, sorted by ${sortedBy}`
+    ? `Areas - ${BANDS[state.band][0].toLowerCase()}, sorted by ${sortedBy}`
     : `Areas - ranked by ${viewLabel(view)}, sorted by ${sortedBy}`, "results-title");
   const head = document.createElement("tr");
   head.appendChild(cell("th", "#"));
@@ -324,12 +317,6 @@ function wireControls() {
   $("q").addEventListener("keydown", (e) => { if (e.key === "Enter") search(); });
   $("locate").addEventListener("click", locate);
 
-  document.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", () => {
-    state.mode = b.dataset.mode;
-    document.querySelectorAll("[data-mode]").forEach((x) => x.classList.toggle("on", x === b));
-    state.band = 0; buildBands();
-    state.sort = { key: "score", desc: true }; render();
-  }));
   document.querySelectorAll("[data-audience]").forEach((b) => b.addEventListener("click", () => {
     state.audience = b.dataset.audience;
     document.querySelectorAll("[data-audience]").forEach((x) => x.classList.toggle("on", x === b));
