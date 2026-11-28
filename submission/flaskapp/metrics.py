@@ -18,7 +18,7 @@ Adding a metric is one entry in :data:`METRICS`::
     )
 
 If the column name is wrong, the app refuses to start and tells you which
-columns do exist (see :func:`flaskapp.dataset.validate_metrics`).
+columns do exist (see :func:`flaskapp.dataset.validate_frame`).
 """
 
 from __future__ import annotations
@@ -101,21 +101,36 @@ class RowFilter:
 #: The scored criteria, in the order they appear in the sidebar.
 #: Starting weights follow the High / Medium / Low guidance in PROJECT_CONTEXT.md
 #: (High = 8, Medium = 5, Low = 2).
+#:
+#: Overlaps (Spearman rho on the shipped data) and what was done about them:
+#:
+#: * price <-> yield about -0.95 and price <-> deposit time exactly 1.0, because rent barely
+#:   varies between areas: yield and deposit time are **view-only** (``in_composite=False``);
+#:   price carries "cheaper is better" once.
+#: * cohort <-> renters 0.99 and cohort <-> rented share 0.97 (the cohort estimate is built
+#:   from the renter count): renters and rented share are **view-only**; cohort carries them.
+#: * age and salary feed the cohort estimate too, but they vary independently of the renter
+#:   count, so they stay in the score; their weights are the judgement call to defend.
 METRICS: tuple[Metric, ...] = (
-    Metric("yield", "Gross rental yield", "Yield", "est_gross_yield_pct",
-           better="higher", weight=8, format="pct1"),
+    Metric("yield", "Gross rental yield (view only: mirrors price)", "Yield", "est_gross_yield_pct",
+           better="higher", weight=8, format="pct1", in_composite=False),
     Metric("growth", "Price growth, 3 years (mix-adjusted)", "Growth", "mix_adj_3yr_growth_pct",
            better="higher", weight=8, format="pct1"),
-    Metric("renters", "Non-student renter households", "Renters", "est_non_student_renter_hh",
-           better="higher", weight=8, format="int"),
+    Metric("renters", "Non-student renter households (view only: cohort covers it)", "Renters",
+           "est_non_student_renter_hh", better="higher", weight=8, format="int", in_composite=False),
     Metric("price", "Median price (cheaper = better)", "Price", "median_price_gbp",
            better="lower", weight=5, format="gbp_k"),
-    Metric("rented_share", "Private-rented share of households", "Rented %", "private_rented_pct",
-           better="higher", weight=5, format="pct1"),
-    Metric("age", "Aged 25-44 (closest census band to the 25-40 target)", "Age 25-44",
-           "age_25_44_pct", better="higher", weight=5, format="pct1"),
-    Metric("deposit", "Time to average deposit (shorter = better)", "Deposit time",
-           "time_to_deposit_years", better="lower", weight=5, format="yrs1"),
+    Metric("rented_share", "Private-rented share of households (view only)", "Rented %",
+           "private_rented_pct", better="higher", weight=5, format="pct1", in_composite=False),
+    Metric("age", "Renters aged 25-39 (target cohort age band)", "Age 25-39",
+           "cohort_age_pct", better="higher", weight=8, format="pct1"),
+    Metric("salary", "Expected salary inside the target band (proxy)", "Salary",
+           "expected_salary_gbp", better="higher", weight=6, format="gbp_k",
+           normaliser="target_band", params={"low": 30000, "high": 60000, "falloff": 15000}),
+    Metric("cohort", "Target-cohort households (renters 25-39 in the salary band)", "Cohort",
+           "target_cohort_hh", better="higher", weight=8, format="int"),
+    Metric("deposit", "Time to average deposit (view only: mirrors price)", "Deposit time",
+           "time_to_deposit_years", better="lower", weight=5, format="yrs1", in_composite=False),
     Metric("stability", "Price stability (steadier = better)", "Stability",
            "price_stability", better="higher", weight=4, format="int"),
     Metric("epc", "Homes rated EPC C or better", "EPC C+", "epc_c_plus_pct",
@@ -128,6 +143,11 @@ METRICS: tuple[Metric, ...] = (
     Metric("commute", "Transport proximity: distance to Temple Meads (closer = better)",
            "Transport", "dist_temple_meads_km",
            better="lower", weight=4, format="km2"),
+    # Off by default (weight 0): the segment presets in outreach.py switch these on.
+    Metric("centre", "City-centre proximity (closer = better)", "Centre", "dist_city_centre_km",
+           better="lower", weight=0, format="km2"),
+    Metric("uwe", "Filton / UWE proximity (closer = better)", "UWE", "dist_filton_uwe_km",
+           better="lower", weight=0, format="km2"),
 )
 
 #: Toggleable area filters.  The student filter is mandatory per the project

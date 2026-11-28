@@ -45,8 +45,14 @@ Where each concern lives
      - Reading the CSV, checking it against the model, building the JSON.
    * - ``settings.py``
      - Paths, API key and tunables, gathered into one object.
+   * - ``cohort.py``
+     - Target-cohort maths shared by the pipeline, the model and the demographic search.
+   * - ``demographics.py`` + ``data/demographics.json``
+     - JSON-defined target groups, validation, and the area-level search.
+   * - ``campaign.py``
+     - Storyboard prompt, message-guide checker, OpenRouter text/video calls, platform advice, prompt log.
    * - ``app.py``
-     - Two routes.  No maths.
+     - Routes (page, rows, demographics, campaign).  No maths.
    * - ``templates/``
      - Jinja2 page.  The sidebar is generated from the metric list.
    * - ``static/js/``

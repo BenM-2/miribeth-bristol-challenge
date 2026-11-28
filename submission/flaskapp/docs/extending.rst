@@ -3,7 +3,7 @@ Changing the model
 
 Every recipe below is an edit to **one Python file**.  After editing, run::
 
-   python -m pytest flaskapp/tests
+   python -m unittest discover -s tests -t .
 
 Add a metric
 ------------

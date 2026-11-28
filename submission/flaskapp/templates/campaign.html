@@ -1,0 +1,59 @@
+{#- campaign.html - AI campaign generation: a ~30 second promo video for one demographic. -#}
+{% extends "base.html" %}
+
+{% block title %}Miribeth - Campaign generator{% endblock %}
+
+{% block content %}
+<header class="nav">
+  <img class="logo" src="{{ url_for('static', filename='img/icononly_transparent_nobuffer.png') }}" alt="">
+  <img class="wordmark" src="{{ url_for('static', filename='img/textonly_nobuffer.png') }}" alt="Miribeth">
+  <nav><a href="{{ url_for('index') }}">Area finder</a><a href="{{ url_for('campaign_page') }}">Campaign</a></nav>
+  <button type="button" id="theme-toggle" class="theme-toggle" aria-label="Switch to dark mode" title="Switch light / dark mode"></button>
+</header>
+
+<div class="page">
+  <section class="card">
+    <h1>Campaign generator</h1>
+    <p class="sub">Pick a target group, generate a four-scene storyboard, check it against the message guide, then make a video of about 30 seconds (four 8-second scenes, no audio).</p>
+    {% if not has_key %}<p class="banner" role="note">{{ key_hint }}</p>{% endif %}
+    <div class="row2">
+      <label class="field" style="min-width:260px">Target group
+        <select id="c-demo"></select></label>
+      <button type="button" id="c-script" class="primary"{{ '' if has_key else ' disabled' }}>1. Write storyboard</button>
+    </div>
+    <p class="note" id="c-criteria"></p>
+    <p class="note">Text model: <code>{{ text_model }}</code>. Video model: <code>{{ video_model }}</code>. Every prompt sent is appended to <code>campaign_log/prompts.jsonl</code>.</p>
+    <p class="note" id="c-status" aria-live="polite"></p>
+  </section>
+
+  <section class="card" id="c-script-card" hidden>
+    <h2 id="c-title"></h2>
+    <p id="c-caption"></p>
+    <p class="note" id="c-tags"></p>
+    <div class="scenes" id="c-scenes"></div>
+    <h2>Message-guide check</h2>
+    <div id="c-check"></div>
+    <p class="note" id="c-facts"></p>
+    <div class="row2" style="margin-top:12px">
+      <button type="button" id="c-video" class="primary">2. Make video</button>
+      <button type="button" id="c-join" class="ghost" hidden>Join scenes into one file</button>
+    </div>
+    <p class="note">The voice-over is text only: record or caption it yourself, so no unreviewed speech is published. A person must still read all copy before it goes out.</p>
+  </section>
+
+  <section class="card" id="c-share-card" hidden>
+    <h2>Where to post it</h2>
+    <div id="c-platforms"></div>
+    <h2>Share</h2>
+    <div class="links" id="c-share"></div>
+    <p class="note">Instagram and TikTok have no web share link: upload the video and paste the caption.</p>
+  </section>
+</div>
+
+<footer>Give every UK renter the opportunity to own their home. AI-generated drafts: review before use. No personal data is used, only area-level figures.</footer>
+<script id="app-config" type="application/json">{{ {"demographics": config.demographics} | tojson }}</script>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/campaign.js') }}"></script>
+{% endblock %}

@@ -52,3 +52,27 @@ Errors: ``errors``
 
 .. automodule:: flaskapp.errors
    :members:
+
+Cohort maths: ``cohort``
+------------------------
+
+.. automodule:: flaskapp.cohort
+   :members:
+
+Outreach and presets: ``outreach``
+----------------------------------
+
+.. automodule:: flaskapp.outreach
+   :members:
+
+Demographics: ``demographics``
+------------------------------
+
+.. automodule:: flaskapp.demographics
+   :members:
+
+Campaign: ``campaign``
+----------------------
+
+.. automodule:: flaskapp.campaign
+   :members:

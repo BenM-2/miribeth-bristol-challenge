@@ -22,7 +22,8 @@ import pandas as pd
 
 from .errors import ConfigError
 from .formats import get_format
-from .outreach import recommend, tier_for
+from .outreach import PRESETS, cap_for_cohort, recommend, tier_for, validate_presets
+from .metrics import WEIGHT_MAX
 from .scoring import score_column, weighted_mean
 from .settings import Settings
 
@@ -35,6 +36,12 @@ MISSING_TEXT = "-"
 STUDENT_SEGMENT = "Student-Heavy (Filter/Caution)"
 OWNER_SEGMENT = "Owner/Social Majority"
 
+
+#: Sanity ranges for the cohort columns, checked by :func:`validate_frame`.
+COHORT_RANGES = (
+    ("age_25_39_pct", 0, 100), ("renter_age_25_39_pct", 0, 100), ("cohort_age_pct", 0, 100),
+    ("expected_salary_gbp", 5_000, 500_000), ("share_in_salary_band", 0, 1), ("target_cohort_hh", 0, 1e6),
+)
 
 #: Assumptions behind "time to deposit" (the page lets the user change them live).
 DEPOSIT_PCT = 10.0
@@ -128,8 +135,33 @@ def validate_frame(df: pd.DataFrame, settings: Settings) -> None:
             problems.append(f"Filter {row_filter.key!r}: {row_filter.expression!r} must "
                             "give True/False for every row.")
 
+    try:
+        validate_presets({m.key for m in settings.metrics}, WEIGHT_MAX)
+    except ConfigError as exc:
+        problems.append(str(exc))
+
+    for column, low, high in COHORT_RANGES:
+        if column in columns and pd.api.types.is_numeric_dtype(df[column]):
+            bad = df[column].dropna()
+            bad = bad[(bad < low) | (bad > high)]
+            if len(bad):
+                problems.append(f"Column {column!r} has {len(bad)} value(s) outside {low}-{high} "
+                                f"(e.g. {bad.iloc[0]}). Re-run python -m pipeline.build_cohort_data.")
+    for required in ("families_with_kids_pct", "primary_segment_profile", "low_sales_sample_flag"):
+        if required not in columns:
+            problems.append(f"Column {required!r} is needed for tiers/demographics but is not in the CSV.")
+
     if problems:
         raise ConfigError("Configuration does not match the data:\n  - " + "\n  - ".join(problems))
+
+
+def prepare_frame(df: pd.DataFrame, settings: Settings) -> pd.DataFrame:
+    """The frame the rows are built from: areas without coordinates dropped, index = row id.
+
+    The demographic search and the campaign page use this same frame, so the ``id`` in
+    ``/api/rows`` always means the same area everywhere.
+    """
+    return df.dropna(subset=[settings.lat_column, settings.lon_column]).reset_index(drop=True)
 
 
 def _num(value: Any) -> Any:
@@ -158,7 +190,7 @@ def build_rows(df: pd.DataFrame, settings: Settings) -> list[dict[str, Any]]:
     :param settings: The configuration.
     :returns: One dict per area with usable coordinates.
     """
-    df = df.dropna(subset=[settings.lat_column, settings.lon_column]).reset_index(drop=True)
+    df = prepare_frame(df, settings)
 
     scores = {
         m.key: score_column(
@@ -177,13 +209,16 @@ def build_rows(df: pd.DataFrame, settings: Settings) -> list[dict[str, Any]]:
     default = pd.Series([weighted_mean({k: s.iloc[i] for k, s in scores.items()}, weights)
                          for i in range(len(df))])
     student = df["primary_segment_profile"].eq(STUDENT_SEGMENT)
+    cohort = df["target_cohort_hh"] if "target_cohort_hh" in df else pd.Series(float("nan"), index=df.index)
+    cohort_cut = cohort[~student].quantile(0.8) if cohort[~student].notna().any() else float("inf")
     # Tiers rank only the non-student areas; student-heavy areas are "Excluded".
     percentile = (default[~student].rank(ascending=False, pct=True)
                   - 1 / max((~student).sum(), 1)).reindex(df.index)
 
     rows: list[dict[str, Any]] = []
     for i, record in enumerate(df.to_dict(orient="records")):
-        tier = "Excluded" if student.iloc[i] else tier_for(float(percentile.iloc[i]))
+        cohort_hh = None if pd.isna(cohort.iloc[i]) else float(cohort.iloc[i])
+        tier = "Excluded" if student.iloc[i] else cap_for_cohort(tier_for(float(percentile.iloc[i])), cohort_hh)
         if record["primary_segment_profile"] == OWNER_SEGMENT:
             tier = "Monitor"  # few private renters: never a launch-first area
         rows.append(
@@ -206,11 +241,14 @@ def build_rows(df: pd.DataFrame, settings: Settings) -> list[dict[str, Any]]:
                 "price": _num(record["median_price_gbp"]),
                 "rent": _num(record["est_monthly_rent_gbp"]),
                 "nearest_school_km": _num(record["nearest_school_km"]),
+                "cohort_hh": None if cohort_hh is None else round(cohort_hh, 1),
+                "families_pct": _num(record["families_with_kids_pct"]),
                 "raw": {m.key: _num(record[m.column]) for m in settings.metrics},
                 "tier": tier,
                 "outreach": recommend(
                     str(record["primary_segment_profile"]), tier,
                     bool(record["low_sales_sample_flag"]),
+                    cohort_hh, bool(cohort_hh is not None and cohort_hh >= cohort_cut),
                 ),
             }
         )

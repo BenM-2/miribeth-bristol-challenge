@@ -1,0 +1,10 @@
+soc_major_group,occupation_group,median_annual_pay_gbp,note
+1,Managers directors and senior officials,46000,APPROXIMATE - verify against ONS ASHE Table 2.7a before relying on it
+2,Professional occupations,44500,APPROXIMATE - verify against ONS ASHE Table 2.7a before relying on it
+3,Associate professional and technical,37000,APPROXIMATE - verify against ONS ASHE Table 2.7a before relying on it
+4,Administrative and secretarial,28500,APPROXIMATE - verify against ONS ASHE Table 2.7a before relying on it
+5,Skilled trades,31000,APPROXIMATE - verify against ONS ASHE Table 2.7a before relying on it
+6,Caring leisure and other service,26000,APPROXIMATE - verify against ONS ASHE Table 2.7a before relying on it
+7,Sales and customer service,25000,APPROXIMATE - verify against ONS ASHE Table 2.7a before relying on it
+8,Process plant and machine operatives,32000,APPROXIMATE - verify against ONS ASHE Table 2.7a before relying on it
+9,Elementary occupations,24000,APPROXIMATE - verify against ONS ASHE Table 2.7a before relying on it

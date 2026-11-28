@@ -43,7 +43,7 @@ Test
 
 .. code-block:: bash
 
-   python -m pytest flaskapp/tests
+   python -m unittest discover -s tests -t .
 
 Run the tests after **every** change to ``metrics.py`` or ``scoring.py``.  See
 :doc:`extending` for what they catch.

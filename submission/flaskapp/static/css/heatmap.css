@@ -202,3 +202,36 @@ td.wrap { white-space: normal; min-width: 260px; }
 
 /* ---- Price range bands (renter view) ------------------------------------ */
 #price-bands .choice { margin-bottom: 6px; }
+
+/* ---- Demographics, presets, dialog, banner ------------------------------ */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips button { padding: 6px 10px; border-radius: 999px; cursor: pointer; }
+.chips button.on { background: var(--accent); color: #06231d; border-color: var(--accent); font-weight: 700; }
+.banner { max-width: 1368px; margin: 0 auto 12px; padding: 10px 16px; border-radius: 10px; font-size: 13px;
+  background: color-mix(in srgb, var(--yellow) 30%, var(--panel)); border: 1px solid var(--yellow); color: var(--text); }
+dialog { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--text); padding: 20px; max-width: 460px; width: calc(100% - 32px); }
+dialog::backdrop { background: rgba(0,0,0,.5); }
+dialog h2 { margin-top: 0; }
+dialog fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 0 0 10px; padding: 8px 10px; }
+dialog legend { font-size: 13px; padding: 0 4px; }
+dialog .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+dialog input, dialog select { padding: 7px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--text); width: 100%; }
+dialog input[type=checkbox] { width: auto; }
+dialog button[type=submit], .primary { padding: 8px 16px; border-radius: 8px; border: 0; cursor: pointer; font-weight: 700; background: var(--accent); color: #06231d; }
+.error { color: var(--red); font-size: 13px; }
+
+/* ---- Campaign page ------------------------------------------------------- */
+.page { max-width: 1100px; margin: 16px auto; padding: 0 16px 32px; display: grid; gap: 16px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 20px; }
+.card h1, .card h2 { margin-top: 0; } .card h1 { font-size: 24px; }
+.scenes { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.scene { border: 1px solid var(--line); border-radius: 10px; padding: 12px; font-size: 13px; }
+.scene b { display: block; margin-bottom: 4px; } .scene video { width: 100%; margin-top: 8px; border-radius: 8px; background: #000; }
+.scene .tag { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; margin-top: 8px; display: block; }
+.issue { padding: 6px 10px; border-radius: 8px; margin: 4px 0; font-size: 13px; border: 1px solid var(--line); }
+.issue.error { border-color: var(--red); } .issue.warn { border-color: var(--yellow); }
+.links { display: flex; flex-wrap: wrap; gap: 8px; }
+.links a { padding: 7px 12px; border: 1px solid var(--line); border-radius: 999px; color: var(--text); text-decoration: none; font-weight: 600; font-size: 13px; }
+.links a:hover { border-color: var(--accent); }
+.note { color: var(--muted); font-size: 12px; }
+.row2 { display: flex; gap: 8px; flex-wrap: wrap; align-items: end; }

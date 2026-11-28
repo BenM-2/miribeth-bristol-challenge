@@ -7,7 +7,7 @@
 <header class="nav">
   <img class="logo" src="{{ url_for('static', filename='img/icononly_transparent_nobuffer.png') }}" alt="">
   <img class="wordmark" src="{{ url_for('static', filename='img/textonly_nobuffer.png') }}" alt="Miribeth">
-  <nav><a href="#deposit-calc">Deposit calculator</a><a href="#finder">Areas</a><a href="#results">Ranked list</a></nav>
+  <nav><a href="#deposit-calc">Deposit calculator</a><a href="#finder">Areas</a><a href="#results">Ranked list</a><a href="{{ url_for('campaign_page') }}">Campaign</a></nav>
   <div class="pill" role="group" aria-label="Who is this for?">
     <button type="button" data-audience="renter" class="on">Renter</button>
     <button type="button" data-audience="miribeth">Miribeth</button>
@@ -16,7 +16,7 @@
 </header>
 
 <section class="hero">
-  <h1><span class="accent">believe</span> in owning it</h1>
+  <h1><span class="accent">believe</span> in a home of your own</h1>
   <p>Compare Bristol neighbourhoods on price, schools, transport and how fast a deposit can add up.</p>
   <div class="search-card">
     <label for="q">Search a postcode, district (BS3) or area</label>
@@ -29,6 +29,7 @@
   </div>
 </section>
 
+<div id="data-banner" class="banner" role="note" hidden></div>
 <section class="stats" id="stats" aria-label="Summary"></section>
 
 <section class="calc" id="deposit-calc" aria-labelledby="calc-title">
@@ -57,6 +58,20 @@
   <div id="renter-price-box">
     <h2>Rent range</h2>
     <div id="price-bands"></div>
+  </div>
+
+  <div id="demo-box" hidden>
+    <h2>Demographic</h2>
+    <label class="field">Target group
+      <select id="demo-select"><option value="">None (all areas)</option></select></label>
+    <div class="sortrow">
+      <button type="button" id="demo-add" class="ghost">Add to session</button>
+      <button type="button" id="demo-clear" class="ghost">Clear</button>
+    </div>
+    <p class="sub" id="demo-status" aria-live="polite">Pick a group to set the search defaults and show only matching areas.</p>
+    <h2>Where they want to live</h2>
+    <div id="preset-buttons" class="chips"></div>
+    <p class="sub" id="preset-why"></p>
   </div>
 
   <div id="metric-box" hidden>
@@ -103,6 +118,30 @@
   <section id="results" aria-live="polite"></section>
 </div>
 </main>
+
+<dialog id="demo-dialog" aria-labelledby="demo-dialog-title">
+  <form method="dialog" id="demo-form">
+    <h2 id="demo-dialog-title">Add a demographic to this session</h2>
+    <p class="sub">Choose which features of the group to use. Only area-level criteria: nothing about individuals.</p>
+    <label class="field">Name<input id="df-name" required maxlength="60" placeholder="e.g. Early-career sharers"></label>
+    <label class="field">Description (optional)<input id="df-desc" maxlength="240"></label>
+    <fieldset><legend><label><input type="checkbox" data-feature="salary"> Salary range (&pound; a year)</label></legend>
+      <div class="two"><input id="df-salary-min" type="number" min="0" step="1000" placeholder="from" disabled>
+      <input id="df-salary-max" type="number" min="0" step="1000" placeholder="to" disabled></div></fieldset>
+    <fieldset><legend><label><input type="checkbox" data-feature="age"> Age range (25-44 covered)</label></legend>
+      <div class="two"><input id="df-age-min" type="number" min="16" max="100" placeholder="from" disabled>
+      <input id="df-age-max" type="number" min="16" max="100" placeholder="to" disabled></div></fieldset>
+    <fieldset><legend><label><input type="checkbox" data-feature="school"> School closeness</label></legend>
+      <input id="df-school" type="number" min="0.1" max="20" step="0.1" placeholder="nearest school within (km)" disabled></fieldset>
+    <fieldset><legend><label><input type="checkbox" data-feature="family"> Household type</label></legend>
+      <select id="df-family" disabled><option value="true">Families (children)</option><option value="false">No children</option></select></fieldset>
+    <label class="field">Where-they-want-to-live preset
+      <select id="df-preset"><option value="">None</option></select></label>
+    <p id="df-error" class="error" role="alert" hidden></p>
+    <div class="sortrow"><button type="submit" id="df-save" value="save">Add</button>
+      <button type="button" id="df-cancel" class="ghost">Cancel</button></div>
+  </form>
+</dialog>
 
 <footer>Give every UK renter the opportunity to own their home. Data: HM Land Registry, ONS, DfE, EPC (open licences). Figures are estimates, not advice.</footer>
 

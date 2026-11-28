@@ -83,6 +83,8 @@ def check_normaliser_args(name: str, params: Mapping[str, float]) -> None:
         inspect.signature(NORMALISERS[name]).bind(pd.Series(dtype=float), **params)
     except TypeError as exc:
         raise ConfigError(f"Bad params {dict(params)} for normaliser {name!r}: {exc}") from None
+    # Run it once on a tiny sample so value errors (e.g. low >= high) surface at start-up too.
+    NORMALISERS[name](pd.Series([1.0, 2.0, 3.0]), **params)
 
 
 # --------------------------------------------------------------------------
@@ -133,6 +135,32 @@ def rank(values: pd.Series) -> pd.Series:
     and skew, but a tiny difference between two rows can look like a big one.
     """
     return values.rank(pct=True, method="average")
+
+
+@register_normaliser("target_band")
+def target_band(values: pd.Series, low: float, high: float, falloff: float) -> pd.Series:
+    """1.0 inside ``[low, high]``, falling linearly to 0 at ``falloff`` outside it.
+
+    For targets that are a *range* rather than "more is better" - the salary band
+    of Miribeth's target cohort, say.  With ``low=30000, high=60000, falloff=15000``:
+    £45k -> 1.0, £30k -> 1.0, £22.5k -> 0.5, £15k or below -> 0.0, £67.5k -> 0.5.
+
+    Use it with ``better="higher"`` (1 is already "best").  Unlike the other
+    normalisers it does not depend on the rest of the column, so a score never
+    changes when other areas change.
+
+    :param values: Raw column.
+    :param low: Bottom of the target band.
+    :param high: Top of the target band.
+    :param falloff: Distance outside the band at which the score reaches 0 (> 0).
+    :raises ConfigError: If ``low >= high`` or ``falloff <= 0``.
+    """
+    if not low < high:
+        raise ConfigError(f"target_band needs low < high, got {low}, {high}")
+    if falloff <= 0:
+        raise ConfigError(f"target_band needs falloff > 0, got {falloff}")
+    distance = np.maximum(low - values, values - high).clip(lower=0.0)
+    return (1.0 - distance / falloff).clip(0.0, 1.0)
 
 
 # --------------------------------------------------------------------------

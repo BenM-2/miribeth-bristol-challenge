@@ -20,6 +20,8 @@ const state = {
   sort: { key: "score", desc: true },
   loc: null,                       // {lat, lng, label} chosen by the user
   band: 0,                         // selected price range (renter view)
+  demo: null,                      // active demographic: {demographic, ids:Set, households, total}
+  demos: [],                       // defaults from the server + ones added this session
 };
 
 /* ---- Helpers ------------------------------------------------------------ */
@@ -80,6 +82,117 @@ function inBand(row) {
   return v != null && v >= lo && v < hi;
 }
 
+/* ---- Demographics + presets (changes.md section 6) ------------------------- */
+
+const inDemo = (row) => !state.demo || state.demo.ids.has(row.id);
+const SESSION_KEY = "miribeth.demographics";
+
+function loadSessionDemos() {
+  try { return JSON.parse(sessionStorage.getItem(SESSION_KEY) || "[]"); } catch (e) { return []; }
+}
+function saveSessionDemos() {
+  try { sessionStorage.setItem(SESSION_KEY, JSON.stringify(state.demos.filter((d) => d.session))); } catch (e) { /* storage blocked */ }
+}
+
+function fillDemoSelect() {
+  const select = $("demo-select");
+  const keep = select.value;
+  select.replaceChildren(cell("option", "None (all areas)"), ...state.demos.map((d) => {
+    const o = cell("option", d.name + (d.session ? " (this session)" : "")); o.value = d.id; return o;
+  }));
+  select.value = state.demos.some((d) => d.id === keep) ? keep : "";
+}
+
+/** Set the weight sliders from a {metric: weight} object (metrics without a slider are skipped). */
+function applyWeights(weights) {
+  for (const [key, value] of Object.entries(weights || {})) {
+    const slider = document.querySelector(`input[data-weight-for="${key}"]`);
+    if (!slider) continue;
+    slider.value = value;
+    document.querySelector(`output[data-weight-value="${key}"]`).textContent = slider.value;
+  }
+}
+
+function applyPreset(key) {
+  const preset = CONFIG.presets.find((p) => p.key === key);
+  document.querySelectorAll("#preset-buttons button").forEach((b) => b.classList.toggle("on", b.dataset.preset === key));
+  $("preset-why").textContent = preset ? preset.why + " (an assumption, not a finding)" : "";
+  if (!preset) return;
+  applyWeights(preset.weights);
+  const combined = document.querySelector('input[name="view"][value="combined"]');
+  if (combined) combined.checked = true;
+  render();
+}
+
+function buildPresetButtons() {
+  $("preset-buttons").replaceChildren(...CONFIG.presets.map((p) => {
+    const b = cell("button", p.label, "ghost"); b.type = "button"; b.dataset.preset = p.key;
+    b.addEventListener("click", () => applyPreset(p.key));
+    return b;
+  }));
+}
+
+async function chooseDemo(id) {
+  const demo = state.demos.find((d) => d.id === id);
+  if (!demo) { state.demo = null; $("demo-status").textContent = "Showing all areas."; return render(); }
+  $("demo-status").textContent = "Matching areas\u2026";
+  try {
+    const res = await fetch("/api/demographics/match", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ demographic: demo }),
+    });
+    const body = await res.json();
+    if (!res.ok) throw new Error((body.details || [body.error]).join("; "));
+    state.demo = { demographic: body.demographic, ids: new Set(body.ids), households: body.households, total: body.total };
+    $("demo-status").textContent = `${body.ids.length} areas match (about ${body.total.toLocaleString("en-GB")} households): ` +
+      (body.criteria.join(", ") || "no criteria set") + ". Placeholder-based estimate.";
+    if (body.defaults.preset) applyPreset(body.defaults.preset); else render();
+  } catch (e) {
+    state.demo = null; $("demo-status").textContent = "Could not match: " + e.message; render();
+  }
+}
+
+function setupDemographics() {
+  const dialog = $("demo-dialog");
+  state.demos = [...CONFIG.demographics, ...loadSessionDemos().map((d) => ({ ...d, session: true }))];
+  fillDemoSelect();
+  buildPresetButtons();
+  $("df-preset").append(...CONFIG.presets.map((p) => { const o = cell("option", p.label); o.value = p.key; return o; }));
+  $("demo-select").addEventListener("change", (e) => chooseDemo(e.target.value));
+  $("demo-clear").addEventListener("click", () => { $("demo-select").value = ""; chooseDemo(""); });
+  $("demo-add").addEventListener("click", () => { $("df-error").hidden = true; dialog.showModal ? dialog.showModal() : dialog.setAttribute("open", ""); });
+  $("df-cancel").addEventListener("click", () => dialog.close());
+
+  const featureInputs = { salary: ["df-salary-min", "df-salary-max"], age: ["df-age-min", "df-age-max"], school: ["df-school"], family: ["df-family"] };
+  dialog.querySelectorAll("input[data-feature]").forEach((box) => box.addEventListener("change", () => {
+    featureInputs[box.dataset.feature].forEach((id) => { $(id).disabled = !box.checked; });
+  }));
+
+  $("demo-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const on = (f) => dialog.querySelector(`input[data-feature="${f}"]`).checked;
+    const num = (id) => ($(id).value === "" ? null : Number($(id).value));
+    const name = $("df-name").value.trim();
+    const demographic = {
+      id: "session-" + (name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 28) || "group") + "-" + (state.demos.length + 1),
+      name, description: $("df-desc").value.trim(),
+      salary_min: on("salary") ? num("df-salary-min") : null, salary_max: on("salary") ? num("df-salary-max") : null,
+      age_min: on("age") ? num("df-age-min") : null, age_max: on("age") ? num("df-age-max") : null,
+      school_max_km: on("school") ? num("df-school") : null,
+      is_family: on("family") ? $("df-family").value === "true" : null,
+      preset: $("df-preset").value || null,
+    };
+    const res = await fetch("/api/demographics/match", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ demographic }),
+    });
+    const body = await res.json();
+    if (!res.ok) { $("df-error").textContent = (body.details || [body.error]).join("; "); $("df-error").hidden = false; return; }
+    state.demos.push({ ...body.demographic, session: true });
+    saveSessionDemos(); fillDemoSelect();
+    $("demo-select").value = body.demographic.id;
+    dialog.close(); chooseDemo(body.demographic.id);
+  });
+}
+
 /* ---- Light / dark theme -------------------------------------------------- */
 
 const DARK_MAP = [
@@ -125,7 +238,10 @@ function columns() {
     return [
       area,
       { id: "deposit", head: "Time to deposit", get: (a) => depositYears(a.row).toFixed(1) + " yrs", val: (a) => depositYears(a.row) },
-      metric("schools", "Schools"), metric("age", "Age 25-44"), metric("stability", "Price stability"), metric("commute", "Transport"),
+      metric("cohort", "Cohort households"), metric("age", "Renters 25-39"), metric("salary", "Expected salary"),
+      ...(state.demo ? [{ id: "group", head: "Group households", get: (a) => String(Math.round(state.demo.households[a.row.id] ?? 0)),
+        val: (a) => state.demo.households[a.row.id] ?? 0 }] : []),
+      metric("schools", "Schools"), metric("centre", "Centre"), metric("commute", "Transport"),
       { id: "outreach", head: "Recommended outreach", get: (a) => a.row.outreach, val: (a) => a.row.tier, tier: true },
       score,
     ];
@@ -155,7 +271,7 @@ function render() {
   let list = Scoring.rankAreas(state.rows, c).map((a) => ({
     ...a, dist: state.loc ? haversine(state.loc.lat, state.loc.lng, a.row.lat, a.row.lng) : null,
   }));
-  list = list.filter((a) => (!district || a.row.postcode === district) && (!limited || a.dist <= maxKm) && inBand(a.row));
+  list = list.filter((a) => (!district || a.row.postcode === district) && (!limited || a.dist <= maxKm) && inBand(a.row) && inDemo(a.row));
 
   const cols = columns();
   if (!cols.some((col) => col.id === state.sort.key)) state.sort = { key: "score", desc: true };
@@ -321,6 +437,7 @@ function wireControls() {
     state.audience = b.dataset.audience;
     document.querySelectorAll("[data-audience]").forEach((x) => x.classList.toggle("on", x === b));
     $("deposit-box").hidden = state.audience !== "miribeth";
+    $("demo-box").hidden = state.audience !== "miribeth";
     $("metric-box").hidden = state.audience !== "miribeth";
     $("renter-price-box").hidden = state.audience !== "renter";
     state.sort = { key: "score", desc: true }; render();
@@ -344,6 +461,13 @@ function start(map) {
       setLoc({ lat: e.latLng.lat(), lng: e.latLng.lng() }, "Distances from the pin you dropped"));
   }
   wireControls();
+  setupDemographics();
+  if (/^placeholder/.test(CONFIG.cohortSource || "")) {
+    const banner = $("data-banner");
+    banner.textContent = "Age and salary are PLACEHOLDER estimates (" + CONFIG.cohortSource + "): the Census 2021 tables could not be downloaded. " +
+      "Run python -m pipeline.build_cohort_data with network access for real values.";
+    banner.hidden = false;
+  }
   buildBands();
   updateCalc();
   applyTheme(currentTheme(), false);
