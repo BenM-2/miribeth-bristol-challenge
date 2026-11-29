@@ -1,0 +1,35 @@
+{
+  "_comment": "Default demographics. Each is a target group of renters described by area-level criteria only. Every criterion except id and name is optional (null or absent = not used). salary_* are GBP a year; age_* are years (the data is census age bands, see docs/modelling_notes.rst); school_max_km is the furthest acceptable distance to the nearest school; is_family: true = households with children, false = without, null = either; preset is the where-they-want-to-live weight preset in outreach.py.",
+  "demographics": [
+    {
+      "id": "young_sharers",
+      "name": "Young sharers",
+      "description": "Renters in their late twenties sharing or living alone, on early-career pay, who want to be near the city centre.",
+      "salary_min": 30000, "salary_max": 40000,
+      "age_min": 25, "age_max": 32,
+      "school_max_km": null,
+      "is_family": false,
+      "preset": "singles"
+    },
+    {
+      "id": "working_couples",
+      "name": "Working couples",
+      "description": "Couples without children, both working, who want to save a deposit while staying connected by rail.",
+      "salary_min": 40000, "salary_max": 60000,
+      "age_min": 28, "age_max": 39,
+      "school_max_km": null,
+      "is_family": false,
+      "preset": "couples"
+    },
+    {
+      "id": "renting_families",
+      "name": "Renting families",
+      "description": "Households with children who need a good school nearby and want a stable home while they build a deposit.",
+      "salary_min": 35000, "salary_max": 60000,
+      "age_min": 30, "age_max": 39,
+      "school_max_km": 1.0,
+      "is_family": true,
+      "preset": "families"
+    }
+  ]
+}
