@@ -1,27 +1,42 @@
-# Miribeth hackathon pack
+# Miribeth Challenge Group 302
 
 Find where in Bristol Miribeth should launch first and which renters to reach first, then build an AI-generated launch campaign for them.
 
-## Start here
-1. Read [the challenge brief](CHALLENGE.md): what to build and how it is judged.
-2. Read [the message guide](docs/message-guide.md) before you write any campaign copy.
-3. Get your data: see [data sources](docs/data-sources.md) and [data/](data/).
-4. Check [tools and access](docs/tools-and-access.md) for AI tools and model access.
-5. Check [submission and judging](docs/submission-and-judging.md) before you finish.
-
-Use any language or stack. Two teams take this challenge and work independently.
-
 ## Repo map
 | Path | What it is |
-| --- | --- |
-| [CHALLENGE.md](CHALLENGE.md) | The full challenge brief |
-| [docs/](docs/) | Message guide, data sources, tools and access, submission and judging, original PDF brief |
-| [data/](data/) | Where raw data goes (git-ignored) and how to name it |
-| [scripts/](scripts/) | Helpers: download data, check data is in place, check campaign copy |
-| [tests/](tests/) | Reference checks for the copy checker |
-| [submission/](submission/) | Optional place to put your final deliverables |
-| [requirements.txt](requirements.txt) | Optional Python starter packages |
-
+|------|------------|
+| submission/ | Final outputs, campaign logs and generated prompts |
+| submission/campaign_log/ | Stored campaign generation runs and prompt history |
+| submission/flaskapp/ | Flask web application for exploring cohorts, campaigns and outreach targeting |
+| submission/flaskapp/data/ | Processed datasets used by the web app |
+| submission/flaskapp/docs/ | Project documentation and supporting assets |
+| submission/flaskapp/static/ | CSS, JavaScript and other static web assets |
+| submission/flaskapp/templates/ | Jinja2 HTML templates for the user interface |
+| submission/flaskapp/app.py | Flask application entry point |
+| submission/flaskapp/cohort.py | Cohort creation and audience segmentation logic |
+| submission/flaskapp/campaign.py | Campaign construction and message generation |
+| submission/flaskapp/dataset.py | Dataset loading and preparation utilities |
+| submission/flaskapp/demographics.py | Demographic analysis and enrichment functions |
+| submission/flaskapp/metrics.py | Campaign scoring and performance metrics |
+| submission/flaskapp/outreach.py | Outreach channel and delivery recommendations |
+| submission/flaskapp/scoring.py | Audience ranking and prioritisation engine |
+| submission/flaskapp/settings.py | Application configuration |
+| submission/flaskapp/Bristol_Focused_Data.csv | Main Bristol-focused working dataset |
+| pipeline/ | Data engineering and cohort-building pipeline |
+| pipeline/build_cohort_data.py | Generates campaign-ready audience cohorts |
+| pipeline/reference/ | Reference datasets and supporting files |
+| tests/ | Validation and regression tests |
+| FEATURES.md | Overview of platform features and capabilities |
+| fetch_businesses.py | Business discovery and enrichment utility |
+| rank_houses.py | Housing opportunity ranking workflow |
+| rank_houses2.py | Alternative housing ranking implementation |
+| .env | Local environment variables (not committed) GOOGLE_MAPS_API_KEY,OPENROUTER_API_KEY|
+| pyproject.toml | Python project configuration and dependencies |
+| README.md | Project overview, setup and usage guide |
+| setup_windows.ps1 | Windows development environment setup |
+| setup_ubuntu.sh | Ubuntu/Linux setup script |
+| setup_darwin.sh | macOS setup script |
+| uv.lock | Locked dependency versions for reproducible builds |
 ## Quick start
 # Setup 
 ## Windows 
@@ -92,6 +107,8 @@ Run all commands from the project root.
     You will need to run this command in each new terminal session. Run `deactivate` to leave the environment 
 
 # Running the webApp
+> [!IMPORTANT]
+> Run this command from under submission/
 ``` bash
 uv run flask --app flaskapp.app run
 ```
@@ -102,15 +119,21 @@ python scripts/check_message.py submission/
 ```
 
 ## What you must submit
-- [ ] Code repository with a README explaining how to re-run the pipeline
-- [ ] Map and ranked shortlist of areas and segments
-- [ ] Campaign assets for each target segment (plus video, if attempted)
-- [ ] Pitch slides for the 3-minute demo
+- [x] Code repository with a README explaining how to re-run the pipeline
+- [x] Map and ranked shortlist of areas and segments
+- [x] Campaign assets for each target segment (plus video, if attempted)
+- [x] Pitch slides for the 3-minute demo
 
 Deadline: **10:00 on day 2**. Demo at **10:15**: 3-minute pitch and 2 minutes of Q&A.
 
 ## Sample data and licences
-Everything here is open data (mostly Open Government Licence v3.0). Note each dataset's licence in your own README. No personal data about individuals.
 
-## Important!
-The tool used to check the wording could wrongly flag the mission statement "Give every UK renter the opportunity to own their home". This line however is approved anc considered correct, and can be used by your team
+| Source | What it gives you | Geography | Where | Licence |
+| --- | --- | --- | --- | --- |
+| HM Land Registry Price Paid Data | Sale prices by property, type and date | Postcode | https://www.gov.uk/government/statistical-data-sets/price-paid-data-downloads | OGL v3.0 |
+| EPC register | Property type, size, energy rating, tenure | Postcode / address | https://epc.opendatacommunities.org/ (free registration) | OGL v3.0, with restrictions on some address fields |
+| ONS Census 2021 bulk tables | Tenure (TS054), age (TS007A), household composition (TS003), occupation (TS063) | LSOA | https://www.nomisweb.co.uk/sources/census_2021_bulk | OGL v3.0 |
+| ONS private rental statistics | Rent levels by bedroom count | Local authority / rental market area | Search "Private rental market summary statistics in England" on ons.gov.uk | OGL v3.0 |
+| ONS Open Geography Portal | LSOA / MSOA / ward boundaries; postcode lookup (ONSPD or NSPL) | LSOA, ward, postcode | https://geoportal.statistics.gov.uk/ | OGL v3.0 |
+| Bristol Open Data | Transport, amenities, council datasets | Varies | https://opendata.bristol.gov.uk/ | Check each dataset |
+| Ofsted monthly management information: school inspections outcomes (as at 31 Oct 2026) | 154 Bristol schools (102 primary, 24 secondary, 12 nursery, 11 special, 5 alternative provision) with postcodes and latest OEIF quality of education and overall effectiveness grades (1 = Outstanding, 2 = Good, 3 = Requires Improvement, 4 = Inadequate) | School postcode (matched to coordinates via ONSPD, aggregated to LSOA) |[GOV.UK](https://www.gov.uk/government/statistical-data-sets/monthly-management-information-ofsteds-school-inspections-outcomes)| OGL v3.0 |
