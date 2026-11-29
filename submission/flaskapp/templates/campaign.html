@@ -15,14 +15,14 @@
   <section class="card">
     <h1>Campaign generator</h1>
     <p class="sub">Pick a target group, generate a four-scene storyboard, check it against the message guide, then make a video of about 30 seconds (four 8-second scenes, no audio).</p>
-    {% if not has_key %}<p class="banner" role="note">{{ key_hint }}</p>{% endif %}
+    {% if simulate %}<p class="banner" role="note">{{ sim_hint }}</p>{% elif not has_key %}<p class="banner" role="note">{{ key_hint }}</p>{% endif %}
     <div class="row2">
       <label class="field" style="min-width:260px">Target group
         <select id="c-demo"></select></label>
-      <button type="button" id="c-script" class="primary"{{ '' if has_key else ' disabled' }}>1. Write storyboard</button>
+      <button type="button" id="c-script" class="primary"{{ '' if (has_key or simulate) else ' disabled' }}>1. Write storyboard</button>
     </div>
     <p class="note" id="c-criteria"></p>
-    <p class="note">Text model: <code>{{ text_model }}</code>. Video model: <code>{{ video_model }}</code>. Every prompt sent is appended to <code>campaign_log/prompts.jsonl</code>.</p>
+    <p class="note">{% if simulate %}Text and video: <code>simulated</code> (no AI models are called).{% else %}Text model: <code>{{ text_model }}</code>. Video model: <code>{{ video_model }}</code>.{% endif %} Every prompt sent is appended to <code>campaign_log/prompts.jsonl</code>.</p>
     <p class="note" id="c-status" aria-live="polite"></p>
   </section>
 

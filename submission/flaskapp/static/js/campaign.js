@@ -8,7 +8,7 @@
 const CONFIG = JSON.parse(document.getElementById("app-config").textContent);
 const $ = (id) => document.getElementById(id);
 const el = (tag, text, cls) => { const n = document.createElement(tag); if (text != null) n.textContent = text; if (cls) n.className = cls; return n; };
-const state = { demos: [], script: null, jobs: [] };
+const state = { demos: [], script: null, jobs: [], simulated: false };
 
 function currentTheme() {
   return document.documentElement.getAttribute("data-theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
@@ -78,6 +78,7 @@ async function writeScript() {
   $("c-script").disabled = false;
   if (!ok) { $("c-status").textContent = data.error || "Something went wrong."; return; }
   state.script = data.script;
+  state.simulated = !!data.simulated;
   $("c-status").textContent = data.blocked ? "Blocked: the copy breaks the message guide (see below). Write it again." : "Storyboard ready.";
   renderScript(data);
 }
@@ -85,7 +86,7 @@ async function writeScript() {
 async function makeVideo() {
   const demo = current();
   $("c-video").disabled = true;
-  $("c-status").textContent = "Submitting four scenes to the video model…";
+  $("c-status").textContent = state.simulated ? "Simulating four scenes (no video model is called)…" : "Submitting four scenes to the video model…";
   const { ok, data } = await post("/api/campaign/video", { demographic: demo, script: state.script });
   if (!ok) { $("c-status").textContent = data.error || "Video submission failed."; $("c-video").disabled = false; return; }
   state.jobs = data.jobs;
@@ -100,14 +101,19 @@ async function poll() {
     if (box.dataset.done) continue;
     let info;
     try { info = await (await fetch(`/api/campaign/job/${encodeURIComponent(job)}`)).json(); } catch (e) { info = { status: "unknown" }; }
-    if (info.status === "completed") {
+    if (info.status === "completed" && info.simulated) {
+      const clip = el("div", null, "simclip");
+      clip.append(el("small", "Simulated clip"), el("strong", state.script.scenes[i].on_screen), el("small", "no video generated"));
+      box.append(clip); box.dataset.done = "1";
+    } else if (info.status === "completed") {
       const v = document.createElement("video"); v.controls = true; v.src = `/api/campaign/video/${encodeURIComponent(job)}`;
       box.append(v); box.dataset.done = "1";
     } else if (info.status === "failed" || info.status === "cancelled" || info.status === "expired") {
       box.append(el("div", `Scene failed: ${info.error || info.status}`, "issue error")); box.dataset.done = "1";
     } else pending += 1;
   }
-  if (pending) return void setTimeout(poll, 10000);
+  if (pending) return void setTimeout(poll, state.simulated ? 1500 : 10000);
+  if (state.simulated) { $("c-status").textContent = "Simulation finished: placeholder clips only, no video was made."; return; }
   $("c-status").textContent = "Finished. Download each scene, or join them below.";
   $("c-join").hidden = false;
 }

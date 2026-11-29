@@ -138,6 +138,8 @@ def create_app(settings: Optional[Settings] = None) -> Flask:
 
     # ---- AI campaign (changes.md section 7) --------------------------------------
     key_hint = "Set OPENROUTER_API_KEY (in the environment or a .env file) and restart to enable generation."
+    sim_hint = ("Simulation mode: no API key is used. The storyboard comes from a template and the clips are "
+                "placeholders. Set OPENROUTER_API_KEY (and unset CAMPAIGN_SIMULATE) for real generation.")
     job_id_ok = re.compile(r"^[A-Za-z0-9_-]{1,120}$")
 
     def _fail(message: str, status: int):
@@ -152,34 +154,40 @@ def create_app(settings: Optional[Settings] = None) -> Flask:
         """The separate campaign page."""
         return render_template("campaign.html", maps_key=None, config=config,
                                has_key=bool(settings.openrouter_key), key_hint=key_hint,
+                               simulate=settings.simulate, sim_hint=sim_hint,
                                text_model=settings.text_model, video_model=settings.video_model)
 
     @app.post("/api/campaign/script")
     def api_campaign_script():
         """Storyboard + caption for a demographic, checked against the message guide."""
         demo = _demo_from_request()
-        if not settings.openrouter_key:
+        if not settings.simulate and not settings.openrouter_key:
             return _fail(key_hint, 503)
         facts = _facts_for(demo)
-        try:
-            script, prompt = campaign.generate_script(settings.openrouter_key, settings.text_model, demo, facts)
-        except campaign.OpenRouterError as exc:
-            return _fail(str(exc), 502)
-        campaign.log_generation(settings.campaign_dir, "script", settings.text_model, prompt, demo["id"])
+        if settings.simulate:
+            tool = campaign.SIM_TOOL
+            script, prompt = campaign.simulate_script(demo, facts)
+        else:
+            tool = settings.text_model
+            try:
+                script, prompt = campaign.generate_script(settings.openrouter_key, settings.text_model, demo, facts)
+            except campaign.OpenRouterError as exc:
+                return _fail(str(exc), 502)
+        campaign.log_generation(settings.campaign_dir, "script", tool, prompt, demo["id"])
         check = campaign.check_script(script, facts)
         text = f"{script['title']} - {script['caption']}"
         return jsonify({
             "script": script, "facts": facts, "check": check, "blocked": not check["ok"],
             "platforms": campaign.recommend_platforms(demo),
             "share": campaign.share_links(request.host_url.rstrip("/") + "/campaign", text),
-            "tool": settings.text_model,
+            "tool": tool, "simulated": settings.simulate,
         })
 
     @app.post("/api/campaign/video")
     def api_campaign_video():
         """Submit one video job per scene.  The copy is re-checked here: the browser is not trusted."""
         demo = _demo_from_request()
-        if not settings.openrouter_key:
+        if not settings.simulate and not settings.openrouter_key:
             return _fail(key_hint, 503)
         try:
             script = campaign.parse_script(json.dumps((request.get_json(silent=True) or {}).get("script")))
@@ -189,6 +197,12 @@ def create_app(settings: Optional[Settings] = None) -> Flask:
         if not check["ok"]:
             return jsonify({"error": "The copy breaks the message guide, so no video was made.",
                             "check": check}), 422
+        if settings.simulate:
+            jobs = campaign.simulate_jobs(script["scenes"], demo)
+            for n, job in enumerate(jobs, 1):
+                campaign.log_generation(settings.campaign_dir, "video-scene", campaign.SIM_TOOL,
+                                        job["prompt"], demo["id"], {"job_id": job["job_id"], "scene": n})
+            return jsonify({"jobs": [j["job_id"] for j in jobs], "simulated": True})
         try:
             jobs = campaign.submit_video_jobs(settings.openrouter_key, settings.video_model, script["scenes"], demo)
         except campaign.OpenRouterError as exc:
@@ -204,6 +218,8 @@ def create_app(settings: Optional[Settings] = None) -> Flask:
     @app.get("/api/campaign/job/<job_id>")
     def api_campaign_job(job_id: str):
         """Status of one scene's video job."""
+        if campaign.is_sim_job(job_id):
+            return jsonify(campaign.simulate_poll(job_id))
         if not job_id_ok.match(job_id) or not settings.openrouter_key:
             return _fail("Unknown job or no API key.", 404)
         try:
@@ -214,6 +230,8 @@ def create_app(settings: Optional[Settings] = None) -> Flask:
     @app.get("/api/campaign/video/<job_id>")
     def api_campaign_video_file(job_id: str):
         """Stream a finished scene's MP4 (the API key stays on the server)."""
+        if campaign.is_sim_job(job_id):
+            return _fail("Simulated clips have no video file.", 404)
         if not job_id_ok.match(job_id) or not settings.openrouter_key:
             return _fail("Unknown job or no API key.", 404)
         try:
@@ -226,6 +244,8 @@ def create_app(settings: Optional[Settings] = None) -> Flask:
     def api_campaign_stitch():
         """Join the finished scenes into one MP4 (needs ``ffmpeg`` on the server's PATH)."""
         ids = (request.get_json(silent=True) or {}).get("jobs")
+        if isinstance(ids, list) and any(isinstance(i, str) and campaign.is_sim_job(i) for i in ids):
+            return _fail("These are simulated clips, so there is nothing to join.", 400)
         if (not settings.openrouter_key or not isinstance(ids, list) or not 1 <= len(ids) <= 8
                 or not all(isinstance(i, str) and job_id_ok.match(i) for i in ids)):
             return _fail("Send up to 8 valid job ids (and set the API key).", 400)

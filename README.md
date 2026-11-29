@@ -30,7 +30,7 @@ Find where in Bristol Miribeth should launch first and which renters to reach fi
 | fetch_businesses.py | Business discovery and enrichment utility |
 | rank_houses.py | Housing opportunity ranking workflow |
 | rank_houses2.py | Alternative housing ranking implementation |
-| .env | Local environment variables (not committed) GOOGLE_MAPS_API_KEY,OPENROUTER_API_KEY|
+| .env | Local environment variables (not committed) GOOGLE_MAPS_API_KEY,OPENROUTER_API_KEY,CAMPAIGN_SIMULATE=1|
 | pyproject.toml | Python project configuration and dependencies |
 | README.md | Project overview, setup and usage guide |
 | setup_windows.ps1 | Windows development environment setup |

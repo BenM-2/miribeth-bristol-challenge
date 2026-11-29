@@ -63,6 +63,8 @@ class Settings:
     :ivar text_model: OpenRouter model id for the storyboard.  Model ids change: check openrouter.ai/models.
     :ivar video_model: OpenRouter video model id.  UNVERIFIED default - check openrouter.ai/models
         for a current video model and set ``OPENROUTER_VIDEO_MODEL``.
+    :ivar simulate: Simulation mode: the campaign page writes a template storyboard and shows placeholder
+        clips, with no API key and no network.  On when ``CAMPAIGN_SIMULATE`` is set or there is no key.
     :ivar campaign_dir: Where ``prompts.jsonl`` (tool + prompt for every asset) and videos are kept.
     """
 
@@ -80,6 +82,7 @@ class Settings:
     openrouter_key: Optional[str] = None
     text_model: str = "openai/gpt-4o-mini"
     video_model: str = "google/veo-3.1"
+    simulate: bool = True
     campaign_dir: Path = Path(__file__).resolve().parent.parent / "campaign_log"
 
     def __post_init__(self) -> None:
@@ -102,6 +105,7 @@ class Settings:
         ``OPENROUTER_API_KEY``   Enables the campaign page's AI generation
         ``OPENROUTER_TEXT_MODEL``   Storyboard model id (optional)
         ``OPENROUTER_VIDEO_MODEL``  Video model id (optional)
+        ``CAMPAIGN_SIMULATE``   ``1`` forces simulation mode (it is also on whenever there is no key)
         =====================  ==========================================
         """
         try:  # python-dotenv is a convenience, not a requirement
@@ -117,11 +121,14 @@ class Settings:
             top_n = int(os.environ.get("HEATMAP_TOP_N", "10"))
         except ValueError:
             raise ConfigError("HEATMAP_TOP_N must be a whole number") from None
+        key = os.environ.get("OPENROUTER_API_KEY") or None
+        simulate = os.environ.get("CAMPAIGN_SIMULATE", "").strip().lower() in {"1", "true", "yes", "on"} or not key
         return cls(
             csv_path=csv_path,
+            simulate=simulate,
             maps_key=os.environ.get("GOOGLE_MAPS_API_KEY") or None,
             top_n=top_n,
-            openrouter_key=os.environ.get("OPENROUTER_API_KEY") or None,
+            openrouter_key=key,
             text_model=os.environ.get("OPENROUTER_TEXT_MODEL") or cls.text_model,
             video_model=os.environ.get("OPENROUTER_VIDEO_MODEL") or cls.video_model,
         )

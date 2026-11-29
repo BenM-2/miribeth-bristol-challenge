@@ -390,6 +390,85 @@ def fetch_video(key: str, job_id: str, http: Any = requests) -> requests.Respons
     return resp
 
 
+# ----------------------------------------------------------------------------
+# 4b. Simulation mode (no API key, no network)
+# ----------------------------------------------------------------------------
+SIM_TOOL = "simulated (template, no AI call)"
+SIM_SECONDS = 6   # how long a simulated clip "renders" for
+_SIM_ID = re.compile(r"^sim-(\d{9,12})-(\d)$")
+
+
+def is_sim_job(job_id: str) -> bool:
+    """``True`` for a job id made by :func:`simulate_jobs`."""
+    return bool(_SIM_ID.match(job_id))
+
+
+def simulate_script(demo: Mapping[str, Any], facts: Mapping[str, Any]) -> tuple[dict[str, Any], str]:
+    """A template storyboard that stands in for the text model.
+
+    The wording only uses the brief's facts and the one 2% example, so it passes
+    :func:`check_script` like real copy must.  Where the group is a family or young the hook changes.
+
+    :returns: ``(script, prompt)`` - the prompt says it is simulated, so the log is honest.
+    """
+    if demo.get("is_family"):
+        hook, visual1 = ("A good school nearby, and a stable place to rent.",
+                         "A parent and child walk to a primary school gate on a bright Bristol morning, houses in soft focus behind them.")
+        tags = ["BristolFamilies", "RentingInBristol", "DepositFund"]
+    elif demo.get("age_max") is not None and demo["age_max"] <= 34:
+        hook, visual1 = ("Renting in Bristol and wondering how you will ever save?",
+                         "A young person cycles along the harbourside at golden hour, colourful houses on the hill behind.")
+        tags = ["BristolRenters", "RentingInBristol", "DepositFund"]
+    else:
+        hook, visual1 = ("Renting in Bristol, and planning ahead together?",
+                         "Two friends share coffee at a sunny kitchen table in a Bristol terrace, the street visible through the window.")
+        tags = ["BristolRenters", "RentingInBristol", "DepositFund"]
+    wards = [w.split(" (")[0] for w in facts.get("top_areas", [])[:2]]
+    wards = [w for w in wards if not re.search(r"\d", w)]
+    place = " and ".join(wards) if wards else "Bristol"
+    ex = facts.get("example")
+    fund = (f"Every full year of the tenancy, the fund grows by 2% of the home's value when the tenancy began. "
+            if ex else "The fund grows every full year of the tenancy. ")
+    script = {
+        "title": "Rent now, build a deposit"[:80],
+        "caption": f"Miribeth tenants build a portable Deposit Fund while they rent, in {place} and across Bristol. "
+                   "Find out more about renting with Miribeth.",
+        "hashtags": tags,
+        "scenes": [
+            {"voiceover": hook, "on_screen": "Rent now. Build a deposit.",
+             "visual": visual1},
+            {"voiceover": "Miribeth tenants rent their home at market rent, and each one builds a portable Deposit Fund.",
+             "on_screen": "A Deposit Fund for every tenant",
+             "visual": "A calm, sunlit living room in a Bristol flat; a tenant relaxes on the sofa with a laptop, plants on the windowsill."},
+            {"voiceover": fund + "It is released when the tenant buys a home of their own, later.",
+             "on_screen": "Grows with every full year",
+             "visual": "Time-lapse of seasons changing outside a Bristol window, light moving across the room, a calendar page turning."},
+            {"voiceover": "Find out more about renting with Miribeth in Bristol.",
+             "on_screen": "Rent with Miribeth",
+             "visual": "Wide shot of the Bristol skyline and Clifton Suspension Bridge at dusk, warm light, gentle camera drift."},
+        ],
+    }
+    prompt = (f"[SIMULATION - no model was called] Template storyboard for audience: {demo['name']}. "
+              f"Matching areas used for wording: {place}.")
+    return script, prompt
+
+
+def simulate_jobs(scenes: list[Mapping[str, str]], demo: Mapping[str, Any]) -> list[dict[str, str]]:
+    """Fake video jobs (``sim-<unix time>-<scene>``) in the same shape as :func:`submit_video_jobs`."""
+    now = int(time.time())
+    return [{"job_id": f"sim-{now}-{n}", "prompt": "[SIMULATION - no video made] " + scene_video_prompt(s, demo)}
+            for n, s in enumerate(scenes, 1)]
+
+
+def simulate_poll(job_id: str) -> dict[str, Any]:
+    """Status of a fake job: ``processing`` for :data:`SIM_SECONDS` after submission, then ``completed``."""
+    m = _SIM_ID.match(job_id)
+    age = time.time() - int(m.group(1)) if m else SIM_SECONDS
+    done = age >= SIM_SECONDS
+    return {"status": "completed" if done else "in_progress",
+            "progress": 100 if done else int(100 * max(age, 0) / SIM_SECONDS), "error": None, "simulated": True}
+
+
 def stitch(scene_files: list[Path], out: Path) -> bool:
     """Join scene clips into one MP4 with ffmpeg.  ``False`` if ffmpeg is unavailable/fails."""
     exe = shutil.which("ffmpeg")
